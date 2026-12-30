@@ -30,7 +30,6 @@ git fetch upstream
 
 - A change that needs another one not yet merged upstream starts from that change's branch. Say so in its pull request.
 - A change for the fork only starts from `origin/master`.
-
 - A change offered upstream can be merged into the fork without waiting for an answer. Merge it with a merge commit, not a squash, so both sides hold the same commits, and keep its branch while the upstream pull request is open: deleting it closes that pull request.
 
 ## Pull requests
