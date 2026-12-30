@@ -31,6 +31,8 @@ git fetch upstream
 - A change that needs another one not yet merged upstream starts from that change's branch. Say so in its pull request.
 - A change for the fork only starts from `origin/master`.
 
+- A change offered upstream can be merged into the fork without waiting for an answer. Merge it with a merge commit, not a squash, so both sides hold the same commits, and keep its branch while the upstream pull request is open: deleting it closes that pull request.
+
 ## Pull requests
 
 `gh` may pick the upstream repository by default in a fork, so always name the one you mean:
@@ -46,6 +48,8 @@ Before an upstream pull request, check that it holds only its own commits: `git 
 ## Take in upstream's changes
 
 Merge upstream into the fork's `master` through a branch, as with any change. Do not rebase or force-push `master`.
+
+If GitHub's **Sync fork** button offers **Discard commits**, do not choose it: it resets `master` to upstream's and drops the fork's own changes from it. Sync often, since conflicts grow with the distance between the two.
 
 ```sh
 git fetch upstream && git fetch origin
