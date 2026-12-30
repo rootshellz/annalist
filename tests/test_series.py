@@ -172,6 +172,12 @@ class SeriesTest(unittest.TestCase):
     def test_the_header_names_the_book_beside_the_slider(self):
         self.assertEqual(self.views("route:home@6", "slider@6")["slider@6"], {"label": "I'm on", "chapter": "Book 2, ch 1"})
 
+    def test_a_title_that_starts_with_its_own_number_shows_only_the_books_number(self):
+        def change(wiki):
+            wiki["chapters"][5]["title"] = "4: THE BLUE LAMP"
+        html = self.views("home@6", change=change)["home@6"]
+        self.assertIn("Everything known up to Book 2, chapter 1: THE BLUE LAMP", html)
+
     def test_a_single_book_keeps_plain_chapter_numbers(self):
         path = self.book.root / "alone.json"
         path.write_text(json.dumps(self.alone), encoding="utf-8")
