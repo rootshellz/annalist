@@ -18,6 +18,20 @@ git remote set-url --push upstream DISABLED     # a push to upstream fails at on
 git fetch upstream
 ```
 
+## Run with uv
+
+This fork is worked on with [uv](https://docs.astral.sh/uv/). Put `uv run` before a command from the docs, with `annalist` in place of `python3 -m annalist`:
+
+```sh
+uv run annalist build book.epub --dry-run
+uv run python -m unittest
+uv run --python 3.10 --isolated python -m unittest     # the oldest Python that CI tests
+```
+
+- `uv run` uses the code of the folder it is run in, and each worktree gets a `.venv` of its own. Run it from the checkout that has the change you want.
+- `uv run` writes `uv.lock`. Do not commit it: the project has no dependencies to lock, and upstream does not use uv.
+- Keep the docs and commands offered upstream on plain `python3`.
+
 ## Branches
 
 - `master` on `origin` is upstream's `master` plus the changes merged into this fork.
