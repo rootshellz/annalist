@@ -84,6 +84,7 @@ The choice is saved in the run's `book.json`. See [docs/backends.md](docs/backen
 ## Documentation
 
 - [How a build works](docs/pipeline.md): the stages, resuming, and caching
+- [Building a series](docs/series.md): one wiki across several books
 - [book.json](docs/book-json.md): the power system, timelines, and other book settings
 - [The site and its spoiler guarantee](docs/site.md): the views, and how leaks are prevented and tested
 - [Correcting a wiki](docs/corrections.md): fixing mistakes without rerunning anything
