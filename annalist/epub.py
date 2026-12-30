@@ -1,3 +1,4 @@
+import hashlib
 import html
 import posixpath
 import re
@@ -238,6 +239,9 @@ def split_documents(docs, labels, min_words):
     return out
 
 
+BOOKS_FILE = "books.json"
+
+
 def story_end(titles, last_text):
     title = next((t for t in reversed(titles[-2:]) if ENDING_TITLE.search(t)), None)
     if title:
@@ -273,6 +277,8 @@ class Extraction:
     source: dict
     toc: tuple
     skipped: list
+    books: tuple = ()
+    volumes: tuple = ()
 
 
 def extract_book(epub, min_words=300):
@@ -304,21 +310,41 @@ def extract_book(epub, min_words=300):
                       source={"complete": bool(ending), "complete_evidence": ending}, toc=package.toc, skipped=skipped)
 
 
+def extract_series(epubs, min_words=300, title=None):
+    """The epubs of a series in reading order as one book: chapter numbers run on, and each book keeps the volumes it has alone."""
+    books, volumes, chapters, texts, skipped, docs = [], [], [], [], [], []
+    for k, epub in enumerate(epubs, 1):
+        one = extract_book(epub, min_words)
+        if not one.chapters:
+            sys.exit(f"{epub} has no chapters")
+        start = len(chapters)
+        books.append({"title": one.title, "epub": Path(epub).name, "sha1": hashlib.sha1(Path(epub).read_bytes()).hexdigest(),
+                      "from": start + 1, "to": start + len(one.chapters)})
+        volumes += [{**v, "from": v["from"] + start, "to": v["to"] + start} for v in detect_volumes(one)["volumes"]]
+        chapters += [{**c, "index": c["index"] + start, "href": f"{k}:{c['href']}"} for c in one.chapters]
+        texts += one.texts
+        docs += one.docs
+        skipped += [(f"{k}:{href}", words) for href, words in one.skipped]
+    return Extraction(title=title or books[0]["title"] + (" series" if len(books) > 1 else ""), docs=docs, chapters=chapters, texts=texts,
+                      source={"complete": False, "complete_evidence": ""}, toc=(), skipped=skipped, books=tuple(books), volumes=tuple(volumes))
+
+
 def chapter_shape(chapters):
     return [(c["index"], c["title"], c["words"]) for c in chapters]
 
 
 def cmd_extract(args):
     workdir = Path(args.workdir)
-    book = extract_book(args.epub, args.min_words)
+    epubs = getattr(args, "epubs", None)
+    book = extract_series(epubs, args.min_words) if epubs else extract_book(args.epub, args.min_words)
     for href, words in book.skipped:
         print(f"skip {href} ({words} words)")
     previous = read_json(workdir / "chapters.json", None)
     read = {int(f.stem) for f in state_paths(workdir)}
     if previous is not None and read and chapter_shape(c for c in previous if c["index"] in read) != chapter_shape(c for c in book.chapters if c["index"] in read):
-        sys.exit(f"{args.epub} extracts to different chapters than {workdir / 'chapters.json'}, which the read state was built "
+        sys.exit(f"{', '.join(map(str, epubs or [args.epub]))} extracts to different chapters than {workdir / 'chapters.json'}, which the read state was built "
                  "from; use a new workdir for this epub")
-    volumes = detect_volumes(book, getattr(args, "volumes", None))
+    volumes = {"source": "series", "volumes": list(book.volumes)} if epubs else detect_volumes(book, getattr(args, "volumes", None))
     end = last_chapter(workdir)
     if end is not None:
         book = replace(book, chapters=book.chapters[:end], texts=book.texts[:end])
@@ -328,5 +354,7 @@ def cmd_extract(args):
     write_json(workdir / "chapters.json", book.chapters)
     write_json(workdir / "source.json", book.source)
     write_json(workdir / "volumes.json", volumes)
+    if epubs:
+        write_json(workdir / BOOKS_FILE, list(book.books))
     print(f"extracted {len(book.chapters)} chapters, {sum(c['words'] for c in book.chapters)} words; "
           f"{len(volumes['volumes'])} volume{'s' if len(volumes['volumes']) != 1 else ''} ({volumes['source']})")
