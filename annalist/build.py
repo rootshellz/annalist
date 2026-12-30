@@ -14,7 +14,7 @@ from .answers import cmd_answers
 from .backends import parse_settings
 from .book import load_book
 from .boundaries import detect_volumes, volume_ids
-from .epub import cmd_extract, extract_book
+from .epub import BOOKS_FILE, cmd_extract, extract_book, extract_series
 from .estimate import estimate
 from .export import cmd_export
 from .families import cmd_families
@@ -54,20 +54,30 @@ class Run:
         self.args = args
         self.workdir = Path(args.workdir).resolve()
         self.epub = Path(args.epub).resolve() if args.epub else None
+        self.epubs = [Path(p).resolve() for p in getattr(args, "epubs", None) or []]
 
     @cached_property
     def extraction(self):
-        return extract_book(self.epub, MIN_WORDS)
+        return extract_series(self.epubs, MIN_WORDS, self.args.title) if self.epubs else extract_book(self.epub, MIN_WORDS)
+
+    @property
+    def current(self):
+        """Whether the stored chapters are those of the epubs given; a series that gains a book is planned from its epubs."""
+        return not self.epubs or [b["sha1"] for b in read_json(self.workdir / BOOKS_FILE, [])] == [b["sha1"] for b in self.extraction.books]
 
     @property
     def chapters(self):
-        return read_json(self.workdir / "chapters.json", None) or self.extraction.chapters
+        return self.current and read_json(self.workdir / "chapters.json", None) or self.extraction.chapters
 
     @property
     def volumes(self):
+        if not self.current:
+            return {"source": "series", "volumes": list(self.extraction.volumes)}
         stored = read_json(self.workdir / "volumes.json", None)
         if stored is not None and not self.args.volumes:
             return stored
+        if self.epubs:
+            return {"source": "series", "volumes": list(self.extraction.volumes)}
         return detect_volumes(self.extraction, self.args.volumes)
 
     @property
@@ -198,9 +208,9 @@ TYPED = ("types.json", "newtypes.json")
 
 
 STAGES = (
-    Stage("extract", lambda run: cmd_extract(Namespace(epub=str(run.epub), workdir=str(run.workdir), min_words=MIN_WORDS,
+    Stage("extract", lambda run: cmd_extract(Namespace(epub=str(run.epub), epubs=run.epubs, workdir=str(run.workdir), min_words=MIN_WORDS,
                                                        volumes=run.args.volumes)),
-          ("book.json#last_chapter",), outputs=lambda run: ["chapters.json", "source.json", "volumes.json"], code=("epub",)),
+          ("book.json#last_chapter",), outputs=lambda run: ["chapters.json", "source.json", "volumes.json"] + [BOOKS_FILE] * bool(run.epubs), code=("epub",)),
     Stage("book", run_book, purposes=("book", "ladder-spec"), done=book_done),
     Stage("read", lambda run: cmd_read(Namespace(workdir=str(run.workdir), start=1, end=run.last)),
           purposes=("extract", "support", "reread", "timelines"), done=all_read, chain=True),
@@ -267,7 +277,7 @@ STAGES = (
           code=("render",)),
     Stage("export", lambda run: cmd_export(Namespace(workdir=str(run.workdir), outdir=str(run.workdir / "site"), public=False, theme=None)),
           STATE + ("chapters.json", *TYPED, "merges.json", "discover.json", "relate.json", "link.json", "vet.json", "leads.json", "sweep.json", "tiers.json", "profiles.json", "answers.json",
-                   "ending.json", "volumes", ARCS_FILE, "ladders.json", "families.json", "corrections.json", "proofread.json"),
+                   "ending.json", "volumes", ARCS_FILE, "ladders.json", "families.json", "corrections.json", "proofread.json", BOOKS_FILE),
           lambda run: ["site/data/wiki.json"], code=("export", "site", "themes")),
     Stage("review", lambda run: cmd_review(Namespace(workdir=str(run.workdir))),
           STATE + (*TYPED, "merges.json", "discover.json", "relate.json", "link.json", "vet.json", "profiles.json", "ladders.json"),
@@ -289,7 +299,8 @@ def file_digest(path):
 def digest(run, stage):
     h = hashlib.sha256(json.dumps({"stage": stage.name, "to": run.last}).encode())
     if stage.name == "extract":
-        h.update(hashlib.sha1(run.epub.read_bytes()).digest())
+        for epub in run.epubs or [run.epub]:
+            h.update(hashlib.sha1(epub.read_bytes()).digest())
         h.update(json.dumps([MIN_WORDS, run.args.volumes]).encode())
     if stage.name == "export":
         book = read_json(run.workdir / "book.json", {})
@@ -448,12 +459,14 @@ def duration(seconds):
 
 def print_plan(run, settings, rows, per_chapter=False):
     chapters = [c for c in run.chapters if c["index"] <= run.last]
-    print(f"annalist build: {run.epub.name} -> {run.workdir}")
+    print(f"annalist build: {', '.join(e.name for e in run.epubs or [run.epub])} -> {run.workdir}")
     print(f"chapters 1-{run.last} of {len(run.chapters)}, {sum(c['words'] for c in chapters):,} words; "
           f"backend {settings.backend}, model {settings.default_model or 'per purpose'}")
     if per_chapter:
         for c in chapters:
             print(f"  ch {c['index']:>4}  {c['words']:>7,}  {c['title']}")
+    if run.epubs:
+        print("books: " + "; ".join(f"{b['title']} {b['from']}-{b['to']}" for b in run.extraction.books))
     volumes = run.volumes
     print(f"volumes ({volumes['source']}): " + "; ".join(f"{v['name']} {v['from']}-{v['to']}" for v in volumes["volumes"]))
     if run.timeline_kind() is None:
@@ -520,6 +533,8 @@ def cmd_build(args):
     if args.workdir is None:
         args.workdir = str(Path("runs") / slug(Path(args.epub).stem))
     run = Run(args)
+    if not run.epubs and (run.workdir / BOOKS_FILE).exists():
+        sys.exit(f"annalist build: {run.workdir} holds a series; run annalist series {args.workdir} with its epubs in order")
     settings, rows = plan(run)
     total, likely = print_plan(run, settings, rows, per_chapter=args.dry_run)
     if args.dry_run:

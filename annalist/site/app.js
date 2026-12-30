@@ -1,7 +1,7 @@
 const D = {};
 const WIKI = document.currentScript?.dataset.wiki || 'data/wiki.json';
-const S = {n: 1, p: 'home', tab: '', m: '', sort: ''};
-const HASH_KEYS = ['n', 'p', 'tab', 'm', 'sort'];
+const S = {n: 1, b: '', p: 'home', tab: '', m: '', sort: ''};
+const HASH_KEYS = ['n', 'b', 'p', 'tab', 'm', 'sort'];
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const cap = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
@@ -17,9 +17,44 @@ const until = (rows, key = 'chapter') => rows.filter(r => (r.shown ?? r[key]) <=
 const latest = (rows, key = 'chapter') => until(rows, key).at(-1);
 let more = 60;
 
+const inBook = n => {
+  const i = D.books.findIndex(b => b.from <= n && n <= b.to);
+  return i < 0 ? null : {no: i + 1, n: n - D.books[i].from + 1};
+};
+const ownNo = n => inBook(n)?.n ?? n;
+const chNo = (n, word = 'ch') => { const at = inBook(n); return at ? `Book ${at.no}, ${word} ${at.n}` : `${word} ${n}`; };
+const chCap = (n, word) => cap(chNo(n, word));
+const chSpan = (from, to, one = 'ch', many = one) => inBook(from)?.no === inBook(to)?.no ? `${chNo(from, many)} to ${ownNo(to)}` : `${chNo(from, one)} to ${chNo(to, one)}`;
+const chList = ns => ns.map((n, i) => i && inBook(n)?.no === inBook(ns[i - 1])?.no ? `, ${ownNo(n)}` : `${i ? '; ' : ''}${chNo(n)}`).join('');
+const bookName = i => `Book ${i + 1}` + (D.books[i].from <= S.n ? `: ${D.books[i].title}` : '');
+const scope = () => { const b = D.books[S.b - 1]; return b ? [b.from, b.to] : [1, D.book.max]; };
+const inScope = n => { const [lo, hi] = scope(); return Math.min(Math.max(lo, n), hi); };
+
+const PROSE = new Set(['text', 'payoff', 'answer', 'explanation', 'reason', 'overview', 'development', 'circumstances', 'summary', 'event']);
+const CH_REF = /(\(?)\b(ch(?:apter)?)(s?)(\.?) ?(\d+)((?:(?:, and |, | and | or | to |-|–)\d+\b)*)/gi;
+function bookRefs(text) {
+  return text.replace(CH_REF, (m, paren, word, plural, dot, first, rest, at) => {
+    const listed = plural || (paren && text[at + m.length] === ')');
+    const more = listed ? [...rest.matchAll(/(\D+)(\d+)/g)].map(r => [r[1], +r[2]]) : [];
+    const ns = [+first, ...more.map(r => r[1])];
+    if (!ns.every(inBook)) return m;
+    const joined = i => i < ns.length && i > 0 && inBook(ns[i]).no === inBook(ns[i - 1]).no;
+    const named = i => chNo(ns[i], word.toLowerCase() + (joined(i + 1) ? plural : '') + dot);
+    return paren + ns.map((n, i) => i ? more[i - 1][0] + (joined(i) ? ownNo(n) : named(i)) : named(0)).join('') + (listed ? '' : rest);
+  });
+}
+function bookProse(node) {
+  for (const [k, v] of Object.entries(node)) {
+    if (typeof v === 'string') { if (PROSE.has(k)) node[k] = bookRefs(v); }
+    else if (v && typeof v === 'object') bookProse(v);
+  }
+}
+
 async function load() {
   const data = await fetch(WIKI).then(r => r.json());
   Object.assign(D, data);
+  D.books = D.book.books || [];
+  if (D.books.length) [D.entities, D.questions, D.volumes, D.checks || []].forEach(bookProse);
   D.byId = Object.fromEntries(D.entities.map(e => [e.id, e]));
   D.ch = Object.fromEntries(D.chapters.map(c => [c.n, c]));
   D.factsBy = {};
@@ -41,7 +76,7 @@ async function load() {
   applyTheme(D.book.theme || {});
   document.title = D.book.title;
   $('brand').textContent = D.book.title;
-  $('n').max = D.book.max;
+  if (D.books.length) $('nfor').textContent = "I'm on";
 }
 
 function applyTheme(theme) {
@@ -81,7 +116,7 @@ function displayName(e, among) {
   const others = D.namesakes[e.name].map(id => D.byId[id]).filter(o => o.id !== e.id && vis(o));
   if (!others.length) return e.name;
   if (others.some(o => o.type !== e.type) && !searchKey(e.name).endsWith(searchKey(e.type))) return `${e.name} (${e.type})`;
-  return `${e.name} (ch ${e.first})`;
+  return `${e.name} (${chNo(e.first)})`;
 }
 const visNames = e => [...new Set([e.name_chapter <= S.n ? e.name : null, ...visAliases(e)].filter(Boolean))];
 const searchKey = s => s.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/['’ʼ`]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
@@ -200,8 +235,8 @@ function linkify(text, self, chapter) {
   let out = '', last = 0;
   for (const m of text.matchAll(re)) {
     out += esc(text.slice(last, m.index));
-    const id = map[m[0]];
-    out += id === self || (plain[m[0]] && !plain[m[0]].has(chapter)) ? esc(m[0]) : `<a class="ent" data-ent="${id}" href="#${hashFor({p: 'e:' + id, tab: ''})}">${esc(m[0])}</a>`;
+    const id = map[m[0]], numbered = D.books.length && /^ \d+, ch/.test(text.slice(m.index + m[0].length));
+    out += numbered || id === self || (plain[m[0]] && !plain[m[0]].has(chapter)) ? esc(m[0]) : `<a class="ent" data-ent="${id}" href="#${hashFor({p: 'e:' + id, tab: ''})}">${esc(m[0])}</a>`;
     last = m.index + m[0].length;
   }
   return out + esc(text.slice(last));
@@ -263,13 +298,16 @@ function predicate(wording) {
   return properNames([verb, ...lead, ...art, ...rest].filter(Boolean).join(' '));
 }
 
-const chapterRefs = text => text.replace(/\(ch ?(\d+)\)/g, (m, n) => +n <= S.n ? `(<a ${goTo(`ch:${n}`)}>ch ${n}</a>)` : m);
+const chapterRefs = text => text.replace(/\((?:Book (\d+), )?ch ?(\d+)\)/g, (m, book, c) => {
+  const n = book ? D.books[book - 1]?.from - 1 + +c : +c;
+  return n <= S.n ? `(<a ${goTo(`ch:${n}`)}>${chNo(n)}</a>)` : m;
+});
 const entLink = (id, among) => {
   id = live(id);
   const e = D.byId[id];
   return `<a class="ent" data-ent="${id}" href="#${hashFor({p: 'e:' + id, tab: ''})}">${esc(displayName(e, among))}</a>`;
 };
-const chLink = n => `<a ${goTo(`ch:${n}`)} class="chip">Ch ${n}</a>`;
+const chLink = n => `<a ${goTo(`ch:${n}`)} class="chip">${chCap(n)}</a>`;
 const ctitle = n => (D.ch[n]?.title || '').replace(/^\d+\s*[:.]?\s*/, '');
 const quotes = qs => (qs || []).map(q => `<blockquote>${esc(q)}</blockquote>`).join('');
 let discs = 0;
@@ -309,12 +347,15 @@ function hashFor(patch) {
 function readHash() {
   const h = new URLSearchParams(location.hash.slice(1));
   for (const k of HASH_KEYS) if (h.has(k)) S[k] = k === 'n' ? +h.get(k) : h.get(k);
+  if (!h.has('b')) S.b = h.has('n') ? '' : store.get(D.storeKey + ':book') || '';
   if (!h.has('n')) S.n = +store.get(D.storeKey) || 1;
   S.n = Math.min(Math.max(1, S.n || 1), D.book.max);
+  if (!D.books[S.b - 1] || inScope(S.n) !== S.n) S.b = '';
 }
 function writeHash() {
   history.replaceState(null, '', '#' + hashFor({}));
   store.set(D.storeKey, S.n);
+  if (D.books.length) store.set(D.storeKey + ':book', S.b);
 }
 function go(patch) {
   const page = patch.p && patch.p !== S.p;
@@ -338,7 +379,9 @@ function renderSide(c) {
   const item = (go, text, n) => `<a ${goTo(go)} class="${S.p === go ? 'on' : ''}">${esc(text)}${n != null ? ` <span>${n}</span>` : ''}</a>`;
   $('side').innerHTML = `<h4>Navigate</h4>${item('home', 'Home')}${item('chapters', 'Chapters', S.n)}${item('mysteries', 'Mysteries', qs.filter(x => x === 'open' || x === 'partial').length)}${item('graph', 'Graph')}`
     + (D.checks?.length ? item('checks', 'Needs checking', openChecks().length) : '')
-    + (vols.length ? `<h4>${esc(cap(plural(volWord())))}</h4>${vols.map(v => item('v:' + v.id, v.name)).join('')}` : '')
+    + (D.books.length ? D.books.map((b, i) => [i, vols.filter(v => b.from <= v.from && v.from <= b.to)]).filter(([, own]) => own.length)
+      .map(([i, own]) => `<h4>${esc(own.some(v => v.name === D.books[i].title) ? `Book ${i + 1}` : bookName(i))}</h4>${own.map(v => item('v:' + v.id, v.name)).join('')}`).join('')
+      : vols.length ? `<h4>${esc(cap(plural(volWord())))}</h4>${vols.map(v => item('v:' + v.id, v.name)).join('')}` : '')
     + `<h4>Categories</h4>${types.map(t => item('cat:' + t, catName(t), c[t])).join('')}`;
 }
 
@@ -349,7 +392,7 @@ function chapterCard(c, full) {
 
 function entRow(e, extra, among) {
   const l = lede(e);
-  return `<li><span class="ch">Ch ${firstSeen(e)}</span>${entLink(e.id, among)}<span class="badge">${esc(e.type)}</span>${extra || ''}<span class="sum">${esc(l.text)}</span></li>`;
+  return `<li><span class="ch">${chCap(firstSeen(e))}</span>${entLink(e.id, among)}<span class="badge">${esc(e.type)}</span>${extra || ''}<span class="sum">${esc(l.text)}</span></li>`;
 }
 
 const FEATURE = {pool: 12, leads: 6};
@@ -368,7 +411,7 @@ function portal() {
   const leads = D.questions.filter(q => qState(q) === 'partial').map(q => ({q, lead: until(q.leads).at(-1)}))
     .sort((a, b) => b.lead.chapter - a.lead.chapter || a.q.id.localeCompare(b.q.id)).slice(0, FEATURE.leads);
   const feature = e ? `<section class="panel feature"><h3>Featured entry</h3><h4>${entLink(e.id)}</h4><p>${linkify(clip(lede(e).text, 420), e.id, S.n)}</p><a ${goTo(`e:${e.id}`)}>Read the full entry</a></section>` : '';
-  const ask = leads.length ? `<section class="panel"><h3>Questions with new leads</h3><ul class="plist">${leads.map(({q, lead}) => `<li><span>${linkify(q.question, null, q.chapter)}</span><span class="chip">lead ch ${lead.chapter}</span></li>`).join('')}</ul><a ${goTo('mysteries')}>All mysteries</a></section>` : '';
+  const ask = leads.length ? `<section class="panel"><h3>Questions with new leads</h3><ul class="plist">${leads.map(({q, lead}) => `<li><span>${linkify(q.question, null, q.chapter)}</span><span class="chip">lead ${chNo(lead.chapter)}</span></li>`).join('')}</ul><a ${goTo('mysteries')}>All mysteries</a></section>` : '';
   return feature || ask ? `<div class="portal">${feature}${ask}</div>` : '';
 }
 
@@ -379,11 +422,11 @@ function renderHome(c) {
   const chs = until(D.chapters, 'n').slice(-3).reverse();
   const vols = D.volumes.filter(v => v.from <= S.n);
   const intro = S.n === 1 && !store.get(D.storeKey + ':seen') ? `<div class="note">Set the slider to the chapter you have just finished. Nothing past it is shown anywhere on the site.</div>` : '';
-  return `<div class="home"><h1>${esc(D.book.title)}</h1><div class="subtitle">Everything known up to chapter ${S.n}: ${esc(ctitle(S.n))}</div>${intro}
+  return `<div class="home"><h1>${esc(D.book.title)}</h1><div class="subtitle">Everything known up to ${chNo(S.n, 'chapter')}: ${esc(ctitle(S.n))}</div>${intro}
   <div class="stats"><div class="stat"><b>${D.entities.filter(full).length}</b>entries</div><div class="stat"><b>${visFactsAll()}</b>facts</div><div class="stat"><b>${qs.filter(x => x === 'open').length}</b>open mysteries</div><div class="stat"><b>${qs.filter(x => x === 'partial').length}</b>with leads</div><div class="stat"><b>${qs.filter(settled).length}</b>solved</div></div>
   ${portal()}
   <h2>Latest chapters</h2><div class="cards">${chs.map(ch => chapterCard(ch)).join('')}</div>
-  ${vols.length ? `<h2>${esc(cap(plural(volWord())))}</h2><div class="cards">${vols.map(v => `<a class="ccard" ${goTo(`v:${v.id}`)}><div><span class="chip">Ch ${v.from} to ${v.to}</span></div><h3>${esc(v.name)}</h3><p>${S.n >= v.to ? 'Complete' : 'In progress'}</p></a>`).join('')}</div>` : ''}
+  ${vols.length ? `<h2>${esc(cap(plural(volWord())))}</h2><div class="cards">${vols.map(v => `<a class="ccard" ${goTo(`v:${v.id}`)}><div><span class="chip">${cap(chSpan(v.from, v.to))}</span></div><h3>${esc(v.name)}</h3><p>${S.n >= v.to ? 'Complete' : 'In progress'}</p></a>`).join('')}</div>` : ''}
   <h2>Categories</h2><div class="cats">${types.map(t => `<a class="cat" ${goTo(`cat:${t}`)}>${esc(catName(t))}<span>${c[t]}</span></a>`).join('')}</div>
   <h2>Recently introduced</h2><ul class="list">${recent.map(e => entRow(e)).join('')}</ul></div>`;
 }
@@ -507,7 +550,7 @@ function renderCat(type) {
     named = mine.length ? catTable(mine, cols, sort, sort.col.key === 'name' && new Set()) : '';
     unnamed = rest.length ? catTable(rest, cols, sort) : '';
   }
-  return `<div class="crumbs">${typeCrumbs(type)}</div><h1>${esc(catName(type))}</h1><div class="subtitle">${es.length} entries as of chapter ${S.n}</div>
+  return `<div class="crumbs">${typeCrumbs(type)}</div><h1>${esc(catName(type))}</h1><div class="subtitle">${es.length} entries as of ${chNo(S.n, 'chapter')}</div>
   ${subs.length ? `<h2>Subcategories</h2><div class="cats">${subs.map(t => `<a class="cat" ${goTo(`cat:${esc(t)}`)}>${esc(catName(t))}<span>${c[t]}</span></a>`).join('')}</div>` : ''}
   ${es.length ? `<div class="ctools">${tools}</div>` : ''}${named}${es.some(unnamedAt) ? `<h2>Unnamed figures</h2>${unnamed}` : ''}
   ${type === D.book.ladder?.group_type && visLadders().length ? `<h2>Ladders</h2>${visLadders().map(l => `<div class="chgroup"><h4>${entLink(l.group, type)}</h4>${ladderList(l)}</div>`).join('')}` : ''}
@@ -532,14 +575,14 @@ function currentStatus(profile) {
   if (erasedDeath) return {value: 'alive', chapter: erasedDeath, basis: 'erased_death', earlier: []};
   return null;
 }
-const earlierValues = obs => `<div class="prev">previously ${fold(obs.map(o => `${linkify(cap(o.value), null, o.chapter)} (ch ${o.chapter})`), ', ')}</div>`;
+const earlierValues = obs => `<div class="prev">previously ${fold(obs.map(o => `${linkify(cap(o.value), null, o.chapter)} (${chNo(o.chapter)})`), ', ')}</div>`;
 function statusRow(profile) {
   const s = currentStatus(profile);
   if (!s) return '';
   let cell;
-  if (s.basis === 'erased_death') cell = `Alive <div class="prev">died only in an erased timeline (ch ${s.chapter})</div>`;
-  else if (s.basis === 'spoke' || s.basis === 'appeared') cell = `Alive <span class="prev">(as of ch ${s.chapter}, inferred)</span>${s.erasedDeath ? `<div class="prev">died only in an erased timeline (ch ${s.erasedDeath})</div>` : ''}`;
-  else cell = `${esc(cap(s.value))} <span class="prev">(ch ${s.chapter})</span>${tlBadge(s.timeline)}`;
+  if (s.basis === 'erased_death') cell = `Alive <div class="prev">died only in an erased timeline (${chNo(s.chapter)})</div>`;
+  else if (s.basis === 'spoke' || s.basis === 'appeared') cell = `Alive <span class="prev">(as of ${chNo(s.chapter)}, inferred)</span>${s.erasedDeath ? `<div class="prev">died only in an erased timeline (${chNo(s.erasedDeath)})</div>` : ''}`;
+  else cell = `${esc(cap(s.value))} <span class="prev">(${chNo(s.chapter)})</span>${tlBadge(s.timeline)}`;
   if (s.earlier.length) cell += earlierValues(s.earlier);
   return `<tr><th>${esc(label('status'))}</th><td>${cell}</td></tr>`;
 }
@@ -559,7 +602,7 @@ function infoRows(profile) {
     for (const o of seen.slice(0, -1).reverse()) {
       if (o.value.toLowerCase() !== cur.value.toLowerCase() && !prev.some(p => p.value.toLowerCase() === o.value.toLowerCase())) prev.push(o);
     }
-    return `<tr><th>${esc(label(key))}</th><td>${linkify(cap(cur.value), null, cur.chapter)} <span class="prev">(ch ${cur.chapter})</span>${tlBadge(cur.timeline)}${prev.length ? earlierValues(prev) : ''}</td></tr>`;
+    return `<tr><th>${esc(label(key))}</th><td>${linkify(cap(cur.value), null, cur.chapter)} <span class="prev">(${chNo(cur.chapter)})</span>${tlBadge(cur.timeline)}${prev.length ? earlierValues(prev) : ''}</td></tr>`;
   }).join('');
 }
 
@@ -572,13 +615,13 @@ const section = (key, title, body) => ({key, title, html: sectionHead(key, title
 
 function historySection(e) {
   const arcs = until(e.history || []);
-  return arcs.length ? [section('history', 'History', arcs.map(h => `<div class="chgroup"><h4><span class="chip">Ch ${h.start} to ${h.end}</span> ${esc(h.arc)}</h4><div class="prose"><p>${chapterRefs(linkify(h.text, e.id))}</p></div></div>`).join(''))] : [];
+  return arcs.length ? [section('history', 'History', arcs.map(h => `<div class="chgroup"><h4><span class="chip">${cap(chSpan(h.start, h.end))}</span> ${esc(h.arc)}</h4><div class="prose"><p>${chapterRefs(linkify(h.text, e.id))}</p></div></div>`).join(''))] : [];
 }
 
 function writtenSection(e, key, title, observations, paragraphs) {
   const evidence = until(observations || []);
   const para = latest(paragraphs || []);
-  if (para) return [section(key, title, `<div class="prose"><p>${chapterRefs(linkify(para.text, e.id))}</p></div><div class="asof">Written from evidence up to chapter ${para.chapter}</div>${evidence.length ? expander(showHide(`the evidence (${evidence.length})`), obsList(evidence, e.id)).join('') : ''}`)];
+  if (para) return [section(key, title, `<div class="prose"><p>${chapterRefs(linkify(para.text, e.id))}</p></div><div class="asof">Written from evidence up to ${chNo(para.chapter, 'chapter')}</div>${evidence.length ? expander(showHide(`the evidence (${evidence.length})`), obsList(evidence, e.id)).join('') : ''}`)];
   return evidence.length ? [section(key, title, obsList(evidence, e.id))] : [];
 }
 
@@ -633,7 +676,7 @@ function erasedSection(fs, rels, id, name) {
   for (const x of [...fs, ...rels]) (by[x.timeline] ||= []).push(x);
   const ids = Object.keys(by).sort((a, b) => D.tl[a].started - D.tl[b].started);
   if (!ids.length) return '';
-  return `<h3>In erased timelines</h3>` + ids.map(t => `<div class="chgroup"><h4>${tlName(D.tl[t])} <span class="chip">Ch ${D.tl[t].started} to ${D.tl[t].erased}</span></h4>${by[t].map(x => x.claim ? factRow(x, id) : relRow(x, id, name)).join('')}</div>`).join('');
+  return `<h3>In erased timelines</h3>` + ids.map(t => `<div class="chgroup"><h4>${tlName(D.tl[t])} <span class="chip">${cap(chSpan(D.tl[t].started, D.tl[t].erased))}</span></h4>${by[t].map(x => x.claim ? factRow(x, id) : relRow(x, id, name)).join('')}</div>`).join('');
 }
 
 const lastSeen = e => Math.max(e.first, ...[...visFacts(e.id), ...visRels(e.id)].filter(r => role(r.timeline) !== 'erased').map(r => r.chapter));
@@ -641,10 +684,10 @@ const lastSeen = e => Math.max(e.first, ...[...visFacts(e.id), ...visRels(e.id)]
 function renderEntity(id) {
   id = live(id);
   const e = D.byId[id];
-  if (!vis(e)) return `<h1>Not yet introduced</h1><p class="muted">This entry first appears after chapter ${S.n}. Move the slider forward to reveal it.</p>`;
+  if (!vis(e)) return `<h1>Not yet introduced</h1><p class="muted">This entry first appears after ${chNo(S.n, 'chapter')}. Move the slider forward to reveal it.</p>`;
   const crumbs = `<div class="crumbs">${typeCrumbs(e.type)} &rsaquo; ${catLink(e.type)}</div>`;
   if (minor(e)) return `<article class="entity"><div class="ehead">${crumbs}<h1>${esc(displayName(e))}</h1><div class="subtitle">${esc(cap(e.type))} &middot; a minor mention in ${chLink(e.mention.chapter)}</div></div>
-    ${mentionQuote(e)}<p class="muted">Nothing more is known about this entry by chapter ${S.n}.</p></article>`;
+    ${mentionQuote(e)}<p class="muted">Nothing more is known about this entry by ${chNo(S.n, 'chapter')}.</p></article>`;
   const name = displayName(e);
   const allFs = visFacts(id);
   const allRels = visRels(id);
@@ -662,7 +705,7 @@ function renderEntity(id) {
   const aliases = visAliases(e).filter(a => a !== name);
   const l = lede(e);
   const ladder = visLadders().find(l => live(l.group) === id);
-  const leads = until(e.possibly || []).filter(p => vis(D.byId[live(p.id)])).map(p => `<div class="note">Possibly ${entLink(p.id)} (implied, ch ${p.chapter})${quotes(p.quote ? [p.quote] : [])}</div>`).join('');
+  const leads = until(e.possibly || []).filter(p => vis(D.byId[live(p.id)])).map(p => `<div class="note">Possibly ${entLink(p.id)} (implied, ${chNo(p.chapter)})${quotes(p.quote ? [p.quote] : [])}</div>`).join('');
   const tabs = [profile && ['profile', 'Profile'], ['facts', `Facts (${fs.length + xFs.length})`], ['relations', `Relations (${rels.length + xRels.length})`], ['mysteries', `Mysteries (${qs.length})`]].filter(Boolean);
   const tab = tabs.some(([k]) => k === S.tab) ? S.tab : tabs[0][0];
   const ego = egoPanel(id);
@@ -673,8 +716,8 @@ function renderEntity(id) {
     <tr><th>Type</th><td>${esc(cap(e.type))}</td></tr>
     ${aliases.length ? `<tr><th>Also known as</th><td>${fold(aliases.map(esc), '<br>')}</td></tr>` : ''}
     ${infoRows(e.profile)}
-    <tr><th>First seen</th><td>Ch ${e.first}: ${esc(ctitle(e.first))}</td></tr>
-    <tr><th>Last seen</th><td>Ch ${lastSeen(e)}</td></tr>
+    <tr><th>First seen</th><td>${chCap(e.first)}: ${esc(ctitle(e.first))}</td></tr>
+    <tr><th>Last seen</th><td>${chCap(lastSeen(e))}</td></tr>
     <tr><th>Facts</th><td>${fs.length} in ${chs.length} chapters</td></tr>
     </table></aside>`;
   let body;
@@ -683,9 +726,9 @@ function renderEntity(id) {
   else if (tab === 'relations') body = (rels.length ? `<div class="chgroup">${rels.slice().reverse().map(r => relRow(r, id, name)).join('')}</div>` : xRels.length ? '' : '<p class="muted">No relations recorded yet.</p>') + erasedSection([], xRels, id, name);
   else body = qs.length ? qs.map(mystCard).join('') : '<p class="muted">No mysteries mention this entry yet.</p>';
   return `<article class="entity">
-    <div class="ehead">${crumbs}<h1>${esc(name)}</h1><div class="subtitle">${esc(cap(e.type))} &middot; first appears in chapter ${e.first}</div>${contents}</div>
+    <div class="ehead">${crumbs}<h1>${esc(name)}</h1><div class="subtitle">${esc(cap(e.type))} &middot; first appears in ${chNo(e.first, 'chapter')}</div>${contents}</div>
     ${infobox}
-    <div class="lede" id="sec-summary" tabindex="-1"><p>${linkify(l.text, id, l.chapter) || '<span class="muted">Nothing known yet.</span>'}</p>${l.chapter ? `<div class="asof">As understood at chapter ${l.chapter}</div>` : ''}${leads}${ladder ? `${sectionHead('ladder', 'Ladder')}${ladderList(ladder)}` : ''}${ego}</div>
+    <div class="lede" id="sec-summary" tabindex="-1"><p>${linkify(l.text, id, l.chapter) || '<span class="muted">Nothing known yet.</span>'}</p>${l.chapter ? `<div class="asof">As understood at ${chNo(l.chapter, 'chapter')}</div>` : ''}${leads}${ladder ? `${sectionHead('ladder', 'Ladder')}${ladderList(ladder)}` : ''}${ego}</div>
     <nav class="tabs" id="sec-tabs" tabindex="-1">${tabs.map(([k, t]) => `<a data-tab="${k}" href="#${esc(hashFor({tab: k}))}" class="${tab === k ? 'on' : ''}">${t}</a>`).join('')}</nav>
     <div class="ebody">${body}</div></article>`;
 }
@@ -701,14 +744,14 @@ function mystCard(q) {
     + `${q.quote ? `<blockquote>${esc(q.quote)}</blockquote>` : ''}${end && ENDINGS[end] && st !== 'dropped' ? `<div class="qmeta">${ENDINGS[end]}</div>` : ''}</div>`;
   let answer = '';
   if (st === 'premise-false') {
-    answer = verdict(`Premise does not hold &middot; ch ${q.premise.chapter}`, linkify(q.premise.explanation, null, q.premise.chapter), cited(q.premise.quotes || []));
+    answer = verdict(`Premise does not hold &middot; ${chNo(q.premise.chapter)}`, linkify(q.premise.explanation, null, q.premise.chapter), cited(q.premise.quotes || []));
   } else if (end === 'answered-implicitly' && !q.resolved) {
     answer = verdict('Answer &middot; from the story as a whole', linkify(q.ending.answer), cited(q.ending.quotes));
   } else if (st === 'resolved') {
     const payoff = q.resolved.payoff ? expander(showHide('how it pays off'), `<div class="prose"><p>${linkify(q.resolved.payoff, null, q.resolved.chapter)}</p></div>`).join('') : '';
     answer = verdict(`Answer &middot; resolved in ${chLink(q.resolved.chapter)}`, linkify(q.resolved.answer, null, q.resolved.chapter), `${q.resolved.quote ? `<blockquote>${esc(q.resolved.quote)}</blockquote>` : ''}${payoff}`);
   } else if (st === 'dropped') {
-    answer = verdict(`Loose end &middot; ${ENDINGS[end].toLowerCase()} by ch ${q.ending.chapter}`, linkify(q.ending.reason || ''), '');
+    answer = verdict(`Loose end &middot; ${ENDINGS[end].toLowerCase()} by ${chNo(q.ending.chapter)}`, linkify(q.ending.reason || ''), '');
   }
   const leadRows = st === 'resolved' || st === 'premise-false' ? '' : leads.map(l => `<div class="mlead"><div class="mlbl">Lead &middot; ${chLink(l.chapter)}</div>${linkify(l.text, null, l.chapter)}${l.quote ? `<blockquote>${esc(l.quote)}</blockquote>` : ''}</div>`).join('');
   return `<div class="myst ${st}"><div class="mstate">${MYST_STATES[st]}</div>${ask}${leadRows}${answer}</div>`;
@@ -728,8 +771,8 @@ function renderMysteries() {
   if (ended) by.end = [...answered, ...mysteries, ...dropped];
   const m = by[S.m] ? S.m : ended ? 'end' : 'open';
   const show = by[m];
-  const names = {end: 'End of book', open: 'Open', partial: 'Leads', resolved: 'Resolved'};
-  const head = `<div class="crumbs"><a ${goTo('home')}>Home</a></div><h1>Mysteries</h1><div class="subtitle">Questions the story has raised by chapter ${S.n}</div>
+  const names = {end: D.books.length ? 'End of series' : 'End of book', open: 'Open', partial: 'Leads', resolved: 'Resolved'};
+  const head = `<div class="crumbs"><a ${goTo('home')}>Home</a></div><h1>Mysteries</h1><div class="subtitle">Questions the story has raised by ${chNo(S.n, 'chapter')}</div>
   <div class="pills">${Object.keys(by).map(k => `<a data-m="${k}" href="#${esc(hashFor({m: k}))}" class="${m === k ? 'on' : ''}">${names[k]} (${by[k].length})</a>`).join('')}</div>`;
   if (m === 'end') return head + `<h2>Answered at the end (${answered.length})</h2>${answered.map(mystCard).join('')}<h2>Open mysteries (${mysteries.length})</h2>${mysteries.map(mystCard).join('')}`
     + expandHeading(`Loose ends (${dropped.length})`, dropped.map(mystCard).join(''));
@@ -745,27 +788,27 @@ function renderMysteries() {
 function timelineList() {
   const ts = (D.timelines || []).filter(t => t.kind !== 'main' && t.started <= S.n);
   if (!ts.length) return '';
-  return `<h2>Timelines</h2><ul class="list">${ts.map(t => `<li><span class="ch">Ch ${t.started}</span><span>${tlName(t)}</span><span class="badge">${esc(t.kind)}</span>${role(t.id) === 'erased' ? `<span class="badge erased">erased in ch ${t.erased}</span>` : ''}</li>`).join('')}</ul>`;
+  return `<h2>Timelines</h2><ul class="list">${ts.map(t => `<li><span class="ch">${chCap(t.started)}</span><span>${tlName(t)}</span><span class="badge">${esc(t.kind)}</span>${role(t.id) === 'erased' ? `<span class="badge erased">erased in ${chNo(t.erased)}</span>` : ''}</li>`).join('')}</ul>`;
 }
 
 function renderChapters() {
   const chs = until(D.chapters, 'n').slice().reverse();
-  return `<div class="crumbs"><a ${goTo('home')}>Home</a></div><h1>Chapters</h1><div class="subtitle">Synopses of chapters 1 to ${S.n}</div>${timelineList()}
+  return `<div class="crumbs"><a ${goTo('home')}>Home</a></div><h1>Chapters</h1><div class="subtitle">Synopses of ${chSpan(1, S.n, 'chapter', 'chapters')}</div>${timelineList()}
   <div class="cards">${chs.slice(0, more).map(c => chapterCard(c)).join('')}</div>${chs.length > more ? `<button class="more" data-more>Show more (${chs.length - more} left)</button>` : ''}`;
 }
 
 function renderChapter(n) {
   n = +n;
   const c = D.ch[n];
-  if (!c || n > S.n) return `<h1>Chapter ${n}</h1><p class="muted">This chapter is past chapter ${S.n}. Move the slider forward to read its synopsis.</p>`;
+  if (!c || n > S.n) return `<h1>${chCap(n, 'chapter')}</h1><p class="muted">This chapter is past ${chNo(S.n, 'chapter')}. Move the slider forward to read its synopsis.</p>`;
   const intro = introduced(n, n);
   const raised = D.questions.filter(q => q.chapter === n);
   const answered = D.questions.filter(q => q.resolved?.chapter === n && solved(q));
   const facts = D.facts.filter(f => f.chapter === n);
   const byEnt = {};
   for (const f of facts) (byEnt[f.entity] ||= []).push(f);
-  const nav = `<div class="pills">${n > 1 ? `<a ${goTo(`ch:${n - 1}`)}>&lsaquo; Ch ${n - 1}</a>` : ''}<a ${goTo('chapters')}>All chapters</a>${n < S.n ? `<a ${goTo(`ch:${n + 1}`)}>Ch ${n + 1} &rsaquo;</a>` : ''}</div>`;
-  return `<div class="crumbs"><a ${goTo('home')}>Home</a> &rsaquo; <a ${goTo('chapters')}>Chapters</a></div><h1>${esc(ctitle(n))}</h1><div class="subtitle">Chapter ${n}</div>${nav}
+  const nav = `<div class="pills">${n > 1 ? `<a ${goTo(`ch:${n - 1}`)}>&lsaquo; ${chCap(n - 1)}</a>` : ''}<a ${goTo('chapters')}>All chapters</a>${n < S.n ? `<a ${goTo(`ch:${n + 1}`)}>${chCap(n + 1)} &rsaquo;</a>` : ''}</div>`;
+  return `<div class="crumbs"><a ${goTo('home')}>Home</a> &rsaquo; <a ${goTo('chapters')}>Chapters</a></div><h1>${esc(ctitle(n))}</h1><div class="subtitle">${chCap(n, 'chapter')}</div>${nav}
   ${chapterCard(c, true)}
   ${intro.length ? `<h2>Introduced</h2><ul class="list">${intro.map(e => entRow(e)).join('')}</ul>` : ''}
   ${answered.length ? `<h2>Mysteries resolved</h2>${answered.map(mystCard).join('')}` : ''}
@@ -775,7 +818,7 @@ function renderChapter(n) {
 
 function renderVolume(id) {
   const v = D.volumes.find(x => x.id === id);
-  if (!v || v.from > S.n) return `<h1>${esc(cap(volWord()))}</h1><p class="muted">This ${esc(volWord())} starts after chapter ${S.n}.</p>`;
+  if (!v || v.from > S.n) return `<h1>${esc(cap(volWord()))}</h1><p class="muted">This ${esc(volWord())} starts after ${chNo(S.n, 'chapter')}.</p>`;
   const done = S.n >= v.to;
   const arcs = v.arcs.filter(a => a.start <= S.n);
   const events = until(v.key_events);
@@ -784,14 +827,14 @@ function renderVolume(id) {
   const chars = intro.filter(e => e.type === 'character');
   const powers = intro.filter(e => D.power.has(e.type));
   const arcHtml = arcs.map(a => {
-    if (a.end <= S.n) return `<div class="chgroup"><h4><span class="chip">Ch ${a.start} to ${a.end}</span> ${esc(a.name)}</h4><div class="prose">${a.summary.split(/\n\s*\n/).map(p => `<p>${linkify(p)}</p>`).join('')}</div></div>`;
+    if (a.end <= S.n) return `<div class="chgroup"><h4><span class="chip">${cap(chSpan(a.start, a.end))}</span> ${esc(a.name)}</h4><div class="prose">${a.summary.split(/\n\s*\n/).map(p => `<p>${linkify(p)}</p>`).join('')}</div></div>`;
     const sofar = D.chapters.filter(c => c.n >= a.start && c.n <= S.n);
-    return `<div class="chgroup"><h4><span class="chip">Ch ${a.start} to ${S.n}</span> Current arc</h4><div class="note">You are in the middle of this arc. Its summary unlocks at chapter ${a.end}. Chapter synopses so far:</div>${sofar.map(c => `<p>${chLink(c.n)} ${linkify(c.synopsis, null, c.n)}</p>`).join('')}</div>`;
+    return `<div class="chgroup"><h4><span class="chip">${cap(chSpan(a.start, S.n))}</span> Current arc</h4><div class="note">You are in the middle of this arc. Its summary unlocks at ${chNo(a.end, 'chapter')}. Chapter synopses so far:</div>${sofar.map(c => `<p>${chLink(c.n)} ${linkify(c.synopsis, null, c.n)}</p>`).join('')}</div>`;
   }).join('');
-  return `<div class="crumbs"><a ${goTo('home')}>Home</a></div><h1>${esc(v.name)}</h1><div class="subtitle">Chapters ${v.from} to ${v.to}${done ? '' : ` &middot; read up to ${S.n}`}</div>
-  ${done && v.overview ? `<h2>Overview</h2><div class="prose"><p>${linkify(v.overview)}</p></div>` : `<div class="note">The ${esc(volWord())} overview and character arcs unlock when you finish chapter ${v.to}.</div>`}
+  return `<div class="crumbs"><a ${goTo('home')}>Home</a></div><h1>${esc(v.name)}</h1><div class="subtitle">${cap(chSpan(v.from, v.to, 'chapter', 'chapters'))}${done ? '' : ` &middot; read up to ${ownNo(S.n)}`}</div>
+  ${done && v.overview ? `<h2>Overview</h2><div class="prose"><p>${linkify(v.overview)}</p></div>` : `<div class="note">The ${esc(volWord())} overview and character arcs unlock when you finish ${chNo(v.to, 'chapter')}.</div>`}
   <h2>Plot by arc</h2>${arcHtml}
-  ${events.length ? `<h2>Key events</h2><ul class="list">${events.map(k => `<li><span class="ch">${k.chapters.map(c => 'Ch ' + c).join(', ')}</span><span>${linkify(k.event, null, k.chapters[0])}</span></li>`).join('')}</ul>` : ''}
+  ${events.length ? `<h2>Key events</h2><ul class="list">${events.map(k => `<li><span class="ch">${k.chapters.map(c => chCap(c)).join(', ')}</span><span>${linkify(k.event, null, k.chapters[0])}</span></li>`).join('')}</ul>` : ''}
   ${done && v.development.length ? `<h2>Character development</h2>${v.development.map(d => `<div class="chgroup"><h4>${linkify(d.character)}</h4><div class="prose"><p>${linkify(d.development)}</p></div></div>`).join('')}` : ''}
   ${deaths.length ? `<h2>Deaths</h2>${deaths.map(d => expandRow(`${linkify(d.name, null, d.chapter)} ${chLink(d.chapter)}`, 'what happened', `<div class="prose"><p>${linkify(d.circumstances, null, d.chapter)}</p></div>${quotes(d.quotes)}${until(d.later || []).map(l => `<div class="prose"><p>${chLink(l.chapter)} ${linkify(l.circumstances, null, l.chapter)}</p></div>${quotes(l.quotes)}`).join('')}`)).join('')}` : ''}
   ${chars.length ? `<h2>Characters introduced</h2><ul class="list">${chars.map(e => entRow(e)).join('')}</ul>` : ''}
@@ -838,7 +881,7 @@ function kindNow(rows) {
 function tieHistory(rows) {
   const first = new Map();
   for (const r of rows) for (const c of r.chapters) if (!(first.get(wording(r)) <= c)) first.set(wording(r), c);
-  return new Set(first.values()).size > 1 ? [...first].sort((a, b) => a[1] - b[1]).map(([kind, c]) => `ch ${c} ${kind}`).join(' · ') : '';
+  return new Set(first.values()).size > 1 ? [...first].sort((a, b) => a[1] - b[1]).map(([kind, c]) => `${chNo(c)} ${kind}`).join(' · ') : '';
 }
 const TYPE_GROUPS = [
   {key: 'people', label: 'People', types: ['character']},
@@ -1251,19 +1294,19 @@ const num = x => Math.round(x * 10) / 10;
 const curve = ([x1, y1], [x2, y2], k) => `M${num(x1)} ${num(y1)}Q${num((x1 + x2) / 2 - (y2 - y1) * k)} ${num((y1 + y2) / 2 + (x2 - x1) * k)} ${num(x2)} ${num(y2)}`;
 
 const clip = (t, n) => t.length > n ? t.slice(0, n - 1) + '…' : t;
-const relText = r => `${displayName(D.byId[r.source])} ${predicate(r.label)}${r.badge ? ` (${r.badge})` : ''} ${displayName(D.byId[r.target])}${r.detail ? ' ' + r.detail : ''}${suspicion(r) ? ` (${suspicion(r)})` : ''}, ch ${r.chapters.join(', ')}`;
+const relText = r => `${displayName(D.byId[r.source])} ${predicate(r.label)}${r.badge ? ` (${r.badge})` : ''} ${displayName(D.byId[r.target])}${r.detail ? ' ' + r.detail : ''}${suspicion(r) ? ` (${suspicion(r)})` : ''}, ${chList(r.chapters)}`;
 
 const placeAt = (x, y) => `data-x="${x}" data-y="${y}" transform="translate(${x} ${y})"`;
 const DAGGER = '†';
 const labelSvg = (id, text, x, y, [ox, oy, anchor], big, {died, ghost, quiet} = {}) =>
   `<text class="lbl${big ? ' big' : ''}${quiet ? ' minor hide' : ''}${died != null ? ' dead' : ''}${ghost ? ' ghost' : ''}" data-for="${esc(id)}" data-ox="${ox}" data-oy="${oy}" x="${num(x + ox)}" y="${num(y + oy)}"${anchor ? ` style="text-anchor:${anchor}"` : ''}>${esc(text)}${died != null ? `<tspan class="dagger"> ${DAGGER}</tspan>` : ''}</text>`;
 const nodeCls = nd => `gnode${nd.focus ? ' focus' : ''}${nd.died != null ? ' dead' : ''}${nd.fresh ? ' new' : ''}${nd.ghost ? ' ghost' : ''}`;
-const nodeSays = nd => `${nd.died != null ? `, died ch ${nd.died}` : ''}${nd.fresh ? ', new this chapter' : ''}${nd.ghost ? `, revealed ch ${S.n} to be ${displayName(D.byId[live(nd.id)])}` : ''}`;
-const nodeMarks = nd => `${nd.fresh ? `<circle class="ring" r="${num(nd.r + 4)}"/>` : ''}${nd.died != null ? `<title>${esc(nd.label)} died ch ${nd.died}</title>` : ''}`;
+const nodeSays = nd => `${nd.died != null ? `, died ${chNo(nd.died)}` : ''}${nd.fresh ? ', new this chapter' : ''}${nd.ghost ? `, revealed ${chNo(S.n)} to be ${displayName(D.byId[live(nd.id)])}` : ''}`;
+const nodeMarks = nd => `${nd.fresh ? `<circle class="ring" r="${num(nd.r + 4)}"/>` : ''}${nd.died != null ? `<title>${esc(nd.label)} died ${chNo(nd.died)}</title>` : ''}`;
 const svgFrame = (cls, label, {bands, links, nodes, labels}) =>
   `<svg class="graph${cls}" id="graph" xmlns="http://www.w3.org/2000/svg" role="group" aria-label="${esc(label)}"><g id="graph-view"><g class="bands">${bands.join('')}</g><g class="edges">${links.join('')}</g><g class="nodes">${nodes.join('')}</g><g class="labels">${labels.join('')}</g></g></svg>`;
 const edgeTitle = l => {
-  if (l.same) return `Same person, revealed ch ${l.same}`;
+  if (l.same) return `Same person, revealed ${chNo(l.same)}`;
   const history = tieHistory(l.rows);
   return esc(l.rows.map(relText).join('; ')) + (history ? '&#10;' + esc(history) : '');
 };
@@ -1284,7 +1327,7 @@ function chainSvg(m) {
   });
   const nodes = m.nodes.map(nd => dotSvg(nd, spots, bestNodes.has(nd.id) ? ' path' : '', nd.focus ? ', end of the chain' : ''));
   const labels = m.nodes.map(nd => labelSvg(nd.id, nd.label, nd.x, nd.y, [0, num(nd.r + 12), 'middle'], nd.focus, nd));
-  return svgFrame(` orbit haspath lanes${m.lanes}`, `Shortest chains between ${displayName(D.byId[m.ends.a])} and ${displayName(D.byId[m.ends.b])} by chapter ${S.n}`, {bands: [], links, nodes, labels});
+  return svgFrame(` orbit haspath lanes${m.lanes}`, `Shortest chains between ${displayName(D.byId[m.ends.a])} and ${displayName(D.byId[m.ends.b])} by ${chNo(S.n, 'chapter')}`, {bands: [], links, nodes, labels});
 }
 
 function bowK([x1, y1], [x2, y2], [tx, ty], size) {
@@ -1327,7 +1370,7 @@ function orbitSvg(m) {
     `<g class="gbubble" data-gb="${esc(b.key)}" data-r="${b.r}" ${placeAt(b.x, b.y)} tabindex="0" role="button" aria-label="${esc(b.label)}, show them">${hitRing(b.x, b.y, spots)}<circle r="${b.r}"/><text class="ini" font-size="${num(b.r * 0.62)}">+${b.members.length}</text></g>`);
   const labels = [...m.nodes.map(nd => labelSvg(nd.id, nd.label, nd.x, nd.y, outward(nd, nd.focus), nd.focus, {...nd, quiet: whole && !nd.named && !nd.ghost})),
     ...m.bubbles.map(b => labelSvg(b.key, b.label.replace(/^\+\d+ /, ''), b.x, b.y, outward(b, false), false))];
-  const says = whole ? `Every entry shown, in rings of steps from ${displayName(D.byId[m.focus])}, by chapter ${S.n}` : `Characters linked to ${displayName(D.byId[m.focus])} by chapter ${S.n}`;
+  const says = whole ? `Every entry shown, in rings of steps from ${displayName(D.byId[m.focus])}, by ${chNo(S.n, 'chapter')}` : `Characters linked to ${displayName(D.byId[m.focus])} by ${chNo(S.n, 'chapter')}`;
   return svgFrame(whole ? ' orbit whole' : ' orbit', says, {bands, links, nodes: [...nodes, ...bubbles], labels});
 }
 
@@ -1341,9 +1384,9 @@ function graphCard(id) {
   const centre = id === m.focus ? '' : `<a data-gc="${id}" href="#${hashFor({p: centreRoute(id)})}">Centre here</a>`;
   const {died, fresh} = fate(id);
   const known = (D.parts[id] || []).map(p => D.byId[p]).filter(p => p.merged.chapter <= S.n && p.first < p.merged.chapter);
-  const aka = known.map(p => `Also known as ${esc(displayName(p))} since ch ${p.merged.chapter}`);
-  if (live(id) !== id) aka.push(`Revealed ch ${e.merged.chapter} to be ${esc(displayName(D.byId[live(id)]))}`);
-  return `<div class="gct">${esc(cap(e.type))}${id === m.focus ? ' &middot; centre' : ''} &middot; ${fresh ? 'new this chapter' : `since ch ${e.first}`}${died != null ? ` &middot; died ch ${died}` : ''}</div><b class="gcn">${esc(displayName(e))}</b>`
+  const aka = known.map(p => `Also known as ${esc(displayName(p))} since ${chNo(p.merged.chapter)}`);
+  if (live(id) !== id) aka.push(`Revealed ${chNo(e.merged.chapter)} to be ${esc(displayName(D.byId[live(id)]))}`);
+  return `<div class="gct">${esc(cap(e.type))}${id === m.focus ? ' &middot; centre' : ''} &middot; ${fresh ? 'new this chapter' : `since ${chNo(e.first)}`}${died != null ? ` &middot; died ${chNo(died)}` : ''}</div><b class="gcn">${esc(displayName(e))}</b>`
     + (aka.length ? `<p class="gaka">${aka.join('<br>')}</p>` : '')
     + (l.text ? `<p>${esc(clip(l.text, 200))}</p>` : '')
     + (rels.length ? `<ul>${rels.slice(0, 4).map(r => `<li>${esc(relText(r))}</li>`).join('')}</ul>` : '')
@@ -1353,7 +1396,7 @@ function graphCard(id) {
 function graphTabs(view) {
   const whole = view === 'all';
   const tabs = Object.entries(GRAPH_VIEWS).filter(([, v]) => v.tab && (!v.when || v.when())).map(([k, v]) => `<a ${goTo(v.route)} class="${view === k ? 'on' : ''}">${v.label}</a>`).join('');
-  return `<div class="tabs gtabs" role="tablist">${tabs}<a ${goTo(whole ? GRAPH_VIEWS.characters.route : GRAPH_VIEWS.all.route)} class="gwhole${whole ? ' on' : ''}" role="switch" aria-checked="${whole}">Whole book</a></div>`;
+  return `<div class="tabs gtabs" role="tablist">${tabs}<a ${goTo(whole ? GRAPH_VIEWS.characters.route : GRAPH_VIEWS.all.route)} class="gwhole${whole ? ' on' : ''}" role="switch" aria-checked="${whole}">Whole ${D.books.length ? 'series' : 'book'}</a></div>`;
 }
 
 function freshNote(parts) {
@@ -1400,7 +1443,7 @@ function renderGraph(arg) {
   const bar = graphTabs(m.view) + freshNote({entry: m.nodes.filter(nd => nd.fresh).length, tie: m.links.filter(l => l.fresh).length});
   const entries = m.nodes.filter(nd => !nd.ghost).length;
   const subtitle = path ? pathSummary(m) : whole ? wholeSummary(m, entries)
-    : `${entries - 1} of ${entries - 1 + m.bubbles.reduce((s, b) => s + b.members.length, 0)} linked to ${entLink(m.focus)} by chapter ${S.n}${backToDefault(m.focus)}`;
+    : `${entries - 1} of ${entries - 1 + m.bubbles.reduce((s, b) => s + b.members.length, 0)} linked to ${entLink(m.focus)} by ${chNo(S.n, 'chapter')}${backToDefault(m.focus)}`;
   const option = (key, text) => `<label class="gopt"><input type="checkbox" data-gopt="${key}"${G[key] ? ' checked' : ''}> ${text}</label>`;
   const toggles = (whole ? option('isolates', 'Entries with no relations') + (m.ties > m.cap ? option('allTies', 'Show all ties') : '') : '')
     + (erasedN ? `<label class="gopt"><input type="checkbox" data-gopt="erased"${G.erased ? ' checked' : ''}> Erased timelines (${erasedN})</label>` : '');
@@ -1426,7 +1469,7 @@ function backToDefault(focus) {
 function wholeSummary(m, entries) {
   const drawn = m.links.filter(l => !l.same).length, noun = shownTypes('all').size === 1 && shownTypes('all').has('character') ? 'people' : 'entries';
   const shown = drawn < m.ties ? `the ${drawn} longest-running of ${m.ties} ties` : `all ${m.ties} ties`;
-  return `${entries} ${noun} around ${entLink(m.focus)}, ${shown}, by chapter ${S.n}`;
+  return `${entries} ${noun} around ${entLink(m.focus)}, ${shown}, by ${chNo(S.n, 'chapter')}`;
 }
 
 function pathPicker(m) {
@@ -1438,16 +1481,16 @@ function pathPicker(m) {
 
 function pathSummary(m) {
   const {a, b} = m.ends;
-  if (m.state === 'unknown') return `One of these entries is not introduced by chapter ${S.n}. Move the slider forward or pick another entry.`;
-  if (m.state === 'pick') return a || b ? `Pick a second entry to see how ${entLink(a || b)} is connected to it by chapter ${S.n}.` : `Pick two entries to see the shortest chain of relations between them, using only what is known by chapter ${S.n}.`;
-  if (m.state === 'same') return `Both names lead to ${entLink(a)} by chapter ${S.n}.`;
+  if (m.state === 'unknown') return `One of these entries is not introduced by ${chNo(S.n, 'chapter')}. Move the slider forward or pick another entry.`;
+  if (m.state === 'pick') return a || b ? `Pick a second entry to see how ${entLink(a || b)} is connected to it by ${chNo(S.n, 'chapter')}.` : `Pick two entries to see the shortest chain of relations between them, using only what is known by ${chNo(S.n, 'chapter')}.`;
+  if (m.state === 'same') return `Both names lead to ${entLink(a)} by ${chNo(S.n, 'chapter')}.`;
   if (m.state === 'none') {
     const narrowed = shownTypes('path').size < D.typeOrder.length ? ' through the kinds of entry shown' : '';
-    return `${entLink(a)} and ${entLink(b)} are not connected yet${narrowed} by chapter ${S.n}.`;
+    return `${entLink(a)} and ${entLink(b)} are not connected yet${narrowed} by ${chNo(S.n, 'chapter')}.`;
   }
   const steps = m.routes[0].links.length;
   const link = `<a ${goTo(pairRoute(a, b))} class="muted">Link to this</a>`;
-  return `${entLink(a)} and ${entLink(b)} are ${steps === 1 ? 'directly connected' : `${steps} steps apart`} by chapter ${S.n}. ${link}`;
+  return `${entLink(a)} and ${entLink(b)} are ${steps === 1 ? 'directly connected' : `${steps} steps apart`} by ${chNo(S.n, 'chapter')}. ${link}`;
 }
 
 function hopRow(l) {
@@ -1532,10 +1575,10 @@ function connRow(id, other, rows) {
   const marks = tieMarks(rows);
   const ticks = fewMarks(marks).map(m => `<i data-ch="${m.chapter}" style="left:${pct(m.chapter)}%;--c:var(--r-${m.group})"></i>`).join('');
   const segments = marks.map((m, i) => `<b${holder ? ' class="belief"' : ''} style="left:${pct(m.chapter)}%;right:${num(100 - pct(marks[i + 1]?.chapter ?? S.n))}%;--c:var(--r-${m.group})"></b>`).join('');
-  const story = marks.map((m, i) => `${i ? 'then ' + REL_GROUPS.find(g => g.key === m.group).label.toLowerCase() : 'from'} ch ${m.chapter}`).join(', ');
+  const story = marks.map((m, i) => `${i ? 'then ' + REL_GROUPS.find(g => g.key === m.group).label.toLowerCase() : 'from'} ${chNo(m.chapter)}`).join(', ');
   return `<li><span class="cwho" title="${rows.map(x => esc(relText(x))).join('&#10;')}">${end(r.source)} <span class="crole">${esc(predicate(r.label))}</span> ${end(r.target)}${detailHtml(r, Math.max(...r.chapters))}${r.badge ? ` <span class="badge">${esc(r.badge)}</span>` : ''}`
     + `${holder ? ` <i class="sus">${esc(holder)}</i>` : ''}${kinds > 1 ? ` <small>+${kinds - 1}</small>` : ''}</span>`
-    + ` <a class="csince" ${goTo(pairRoute(id, other))} title="See how this tie changed">since ch ${since}</a> <span class="cbar" title="${esc(story)}">${segments}${ticks}</span></li>`;
+    + ` <a class="csince" ${goTo(pairRoute(id, other))} title="See how this tie changed">since ${chNo(since)}</a> <span class="cbar" title="${esc(story)}">${segments}${ticks}</span></li>`;
 }
 
 function connSections(id, all) {
@@ -1624,7 +1667,7 @@ function egoPanel(id) {
   const more = drawn.length && all.length > drawn.length ? `<a ${goTo(`graph:${id}`)}>+${all.length - drawn.length} more</a>` : '';
   const figure = drawn.length ? expander(showHide('drawing'), `${ringSvg(D.byId[id], drawn)}<div class="egolegend">${marks}${more}</div>`).join('') : '';
   return `<div class="egobox">${sectionHead('connections', 'Connections')}<div class="conns">${connSections(id, all)}</div>`
-    + `<div class="asof">${all.length} connection${all.length > 1 ? 's' : ''} as of chapter ${S.n}. <a ${goTo(`graph:${id}`)}>Open in the graph</a> &middot; <a ${goTo(pairRoute(id, ''))}>How is ${esc(displayName(D.byId[id]))} connected to&hellip;</a> ${figure}</div></div>`;
+    + `<div class="asof">${all.length} connection${all.length > 1 ? 's' : ''} as of ${chNo(S.n, 'chapter')}. <a ${goTo(`graph:${id}`)}>Open in the graph</a> &middot; <a ${goTo(pairRoute(id, ''))}>How is ${esc(displayName(D.byId[id]))} connected to&hellip;</a> ${figure}</div></div>`;
 }
 
 const gkey = el => el.dataset.gn || el.dataset.gb || (el.dataset.for ? 'l:' + el.dataset.for : 'e:' + el.dataset.a + '|' + el.dataset.b);
@@ -1942,7 +1985,7 @@ const fate = id => ({died: isPerson(id) ? deathOf(D.byId[id]) : null, fresh: D.b
 const newTag = chapter => chapter === S.n ? ' <span class="newtag">new</span>' : '';
 function who(id) {
   const {died} = fate(live(id));
-  return died == null ? entLink(id) : `<span class="dead" title="Died ch ${died}">${entLink(id)} <span class="dagger">${DAGGER}</span></span>`;
+  return died == null ? entLink(id) : `<span class="dead" title="Died ${chNo(died)}">${entLink(id)} <span class="dagger">${DAGGER}</span></span>`;
 }
 
 function storyLines(seen, ids) {
@@ -2091,8 +2134,12 @@ function storyRuns(line) {
 function storyAxis(m, g) {
   const step = [1, 2, 5, 10, 20, 25, 50, 100].find(s => s * g.col >= 34) || 100;
   const ticks = [];
-  for (let c = m.from; c <= S.n; c++) if (c === m.from || c === S.n || (c % step === 0 && c - m.from >= step / 2 && S.n - c >= step / 2)) ticks.push(c);
-  const tickSvg = ticks.map(c => `<a ${goTo(`ch:${c}`)}><text class="stick" x="${num(g.x(c))}" y="${STORY.top - 12}">${c}</text></a>`).join('');
+  const opens = c => inBook(c)?.n === 1, apart = (a, b) => b - a >= step / 2;
+  for (let c = m.from; c <= S.n; c++) {
+    const near = D.books.some(b => b.from > c && b.from <= S.n && !apart(c, b.from));
+    if (c === m.from || c === S.n || (apart(m.from, c) && apart(c, S.n) && (opens(c) || (ownNo(c) % step === 0 && !near && !(inBook(c) && ownNo(c) <= step))))) ticks.push(c);
+  }
+  const tickSvg = ticks.map(c => `<a ${goTo(`ch:${c}`)}><text class="stick" x="${num(g.x(c))}" y="${STORY.top - 12}">${opens(c) ? `Book ${inBook(c).no}` : ownNo(c)}</text></a>`).join('');
   const arcs = D.volumes.flatMap(v => v.arcs).filter(a => a.start <= S.n && a.end >= m.from);
   const arcSvg = arcs.map(a => {
     const x0 = g.x(Math.max(a.start, m.from)) - g.col / 2, x1 = g.x(Math.min(a.end, S.n)) + g.col / 2;
@@ -2153,12 +2200,12 @@ function storySvg(m, g) {
       return `<path class="sbase" d="${d}"/><circle class="sstart" cx="${num(g.x(sc) - half)}" cy="${sy}" r="2.6"/>`;
     }).join('');
     const solid = storyRuns(l).map(run => `<path class="son" d="${storyPath(pts.filter(p => run.includes(p[0])), g.x, half)}"/>`).join('');
-    const death = l.death != null ? `<g class="sdeath" data-death="${l.id}" transform="translate(${num(g.x(ec) + half)} ${ey})"><path d="M-4 -4L4 4M4 -4L-4 4"/><title>${esc(labelAt(l, ec))} died, ch ${l.death}</title></g>` : '';
+    const death = l.death != null ? `<g class="sdeath" data-death="${l.id}" transform="translate(${num(g.x(ec) + half)} ${ey})"><path d="M-4 -4L4 4M4 -4L-4 4"/><title>${esc(labelAt(l, ec))} died, ${chNo(l.death)}</title></g>` : '';
     const cls = l.id === m.focus ? ' focus' : meets.has(l.id) ? ' near' : '';
     return `<g class="sline${cls}" data-line="${l.id}" style="--c:var(--s${i % STORY.hues + 1})">${spans}${solid}${death}${labels.get(l.id)}</g>`;
   }).join('');
   const lead = m.focus ? `${displayName(D.byId[m.focus])}'s storyline` : 'Storylines';
-  return `<svg class="story${m.focus ? ' hasfocus' : ''}" id="story" width="${num(g.width)}" height="${num(g.height)}" xmlns="http://www.w3.org/2000/svg" role="group" aria-label="${esc(lead)} to chapter ${S.n}">`
+  return `<svg class="story${m.focus ? ' hasfocus' : ''}" id="story" width="${num(g.width)}" height="${num(g.height)}" xmlns="http://www.w3.org/2000/svg" role="group" aria-label="${esc(lead)} to ${chNo(S.n, 'chapter')}">`
     + `<g class="saxis">${storyAxis(m, g)}</g><g class="sgroups">${boxSvg}</g><g class="slines">${lines}</g></svg>`;
 }
 
@@ -2174,7 +2221,7 @@ function storyPicker(m) {
 function renderStory(m) {
   const g = m.lines.length ? storyGeometry(m) : null;
   const shown = m.lines.length, all = shown + m.candidates.length;
-  const subtitle = shown ? `${shown === all ? `All ${all}` : `${shown} of ${all}`} characters from chapter ${m.from} to ${S.n}${m.focus ? `, following ${entLink(m.focus)}` : ''}` : `No characters by chapter ${S.n}`;
+  const subtitle = shown ? `${shown === all ? `All ${all}` : `${shown} of ${all}`} characters from ${chSpan(m.from, S.n, 'chapter')}${m.focus ? `, following ${entLink(m.focus)}` : ''}` : `No characters by ${chNo(S.n, 'chapter')}`;
   const zoom = `<div class="szoom"><button class="iconbtn" data-sz="1.5" aria-label="Widen chapters">+</button><button class="iconbtn" data-sz="0.67" aria-label="Narrow chapters">&minus;</button><button class="iconbtn" data-sz="fit" aria-label="Fit every chapter">&#9635;</button></div>`;
   const body = g ? `<div class="storywrap"><div class="sscroll" id="sscroll">${storySvg(m, g)}</div>${zoom}<div class="stip" id="stip" aria-hidden="true"></div></div>` : '';
   return `<div class="crumbs"><a ${goTo('home')}>Home</a></div><h1>Graph</h1>${graphTabs('story')}<div class="subtitle">${subtitle}</div>${storyPicker(m)}${body}
@@ -2250,7 +2297,7 @@ function mountStory() {
     const name = [...l.segments].reverse().find(s => s.from <= c).label;
     svg.classList.add('hl');
     svg.querySelector(`[data-line="${l.id}"]`).classList.add('on');
-    tip.innerHTML = `<b>${esc(name)}</b> &middot; ch ${c}${company.length ? `<br>with ${company.map(id => esc(displayName(D.byId[id]))).join(', ')}` : l.present.includes(c) ? '' : '<br><span class="muted">not in this chapter</span>'}`;
+    tip.innerHTML = `<b>${esc(name)}</b> &middot; ${chNo(c)}${company.length ? `<br>with ${company.map(id => esc(displayName(D.byId[id]))).join(', ')}` : l.present.includes(c) ? '' : '<br><span class="muted">not in this chapter</span>'}`;
     const w = wrap.getBoundingClientRect();
     tip.style.left = Math.min(ev.clientX - w.left + 14, w.width - 220) + 'px';
     tip.style.top = (ev.clientY - w.top + 14) + 'px';
@@ -2327,7 +2374,7 @@ function matrixTip(l, at) {
 
 function matrixName(id) {
   const {died} = fate(id), link = `<a ${goTo('e:' + id)}>${esc(displayName(D.byId[id]))}</a>`;
-  return died == null ? link : `<span class="dead" title="Died ch ${died}">${link} <span class="dagger">${DAGGER}</span></span>`;
+  return died == null ? link : `<span class="dead" title="Died ${chNo(died)}">${link} <span class="dagger">${DAGGER}</span></span>`;
 }
 
 function renderMatrix(m) {
@@ -2339,7 +2386,7 @@ function renderMatrix(m) {
     + m.links.map(l => cell(l, at.get(l.a), at.get(l.b)) + cell(l, at.get(l.b), at.get(l.a))).join('')
     + m.ids.map((id, i) => head('row', id, i) + head('col', id, i)).join('');
   const fresh = freshNote({character: m.ids.filter(id => fate(id).fresh).length, tie: m.links.filter(l => l.fresh).length});
-  const subtitle = n ? `${n === m.total ? `All ${n}` : `The ${n} most present of ${m.total}`} characters with a tie by chapter ${S.n}` : `No two characters are tied by chapter ${S.n}`;
+  const subtitle = n ? `${n === m.total ? `All ${n}` : `The ${n} most present of ${m.total}`} characters with a tie by ${chNo(S.n, 'chapter')}` : `No two characters are tied by ${chNo(S.n, 'chapter')}`;
   const legend = REL_GROUPS.filter(g => m.links.some(l => l.group === g.key)).map(g => `<span>${swatch(g.key)}${g.label}</span>`).join('')
     + `<span><i class="swatch mnewkey"></i>New this chapter</span><span><span class="dagger">${DAGGER}</span> Died</span>`;
   const body = n ? `<div class="mlegend">${legend}</div><div class="mwrap"><div class="mscroll"><div class="matrix" id="matrix" style="--n:${n}">${grid}</div></div><div class="stip" id="mtip" aria-hidden="true"></div></div>` : '';
@@ -2456,14 +2503,14 @@ function factionCard(g, on, carded) {
 function renderFactions(m) {
   const carded = new Set(m.groups.map(g => g.id));
   const ties = m.focus ? m.ties.filter(t => t.a === m.focus || t.b === m.focus) : m.ties;
-  const tie = t => `<li>${swatch(t.group)}${groupLink(t.a, carded)} <span class="rt">${esc(predicate(t.label))}</span> ${groupLink(t.b, carded)}${detailHtml(t, t.last)} <span class="chip">ch ${t.chapter}</span>${newTag(t.chapter)}</li>`;
+  const tie = t => `<li>${swatch(t.group)}${groupLink(t.a, carded)} <span class="rt">${esc(predicate(t.label))}</span> ${groupLink(t.b, carded)}${detailHtml(t, t.last)} <span class="chip">${chNo(t.chapter)}</span>${newTag(t.chapter)}</li>`;
   const rest = ties.slice(FACTION.ties).map(tie);
   const more = rest.length ? expander(`<span class="ifshut">Show all ${ties.length}</span><span class="ifopen">Show fewer</span>`, `<ul>${rest.join('')}</ul>`).join('') : '';
   const strip = ties.length ? `<div class="fties"><h4>Between groups</h4><ul>${ties.slice(0, FACTION.ties).map(tie).join('')}</ul>${more}</div>` : '';
   const fresh = freshNote({group: m.groups.filter(g => D.byId[g.id].first === S.n).length, member: m.groups.reduce((s, g) => s + g.members.filter(x => x.chapter === S.n).length, 0), tie: m.ties.filter(t => t.chapter === S.n).length});
   const shown = m.focus ? [m.groups.find(g => g.id === m.focus), ...m.groups.filter(g => g.id !== m.focus)] : m.groups;
   const people = new Set(m.groups.flatMap(g => g.members.map(x => x.id))).size;
-  const subtitle = m.groups.length ? `${count(m.groups.length, 'group')} with ${count(people, 'known member')} by chapter ${S.n}${m.focus ? `, showing ${entLink(m.focus)} first` : ''}` : `No group has a known member by chapter ${S.n}`;
+  const subtitle = m.groups.length ? `${count(m.groups.length, 'group')} with ${count(people, 'known member')} by ${chNo(S.n, 'chapter')}${m.focus ? `, showing ${entLink(m.focus)} first` : ''}` : `No group has a known member by ${chNo(S.n, 'chapter')}`;
   return `<div class="crumbs"><a ${goTo('home')}>Home</a></div><h1>Graph</h1>${graphTabs('factions')}${fresh}<div class="subtitle">${subtitle}</div>${strip}
   <div class="fgrid">${shown.map(g => factionCard(g, g.id === m.focus, carded)).join('')}</div>
   <p class="muted glegend">Each card is a group with the people known to belong to it, leaders first, and the role the book gives them. Someone in several groups appears in each, with links to the others. Select a group's name to bring it to the front with all its members and only its ties to other groups.</p>`;
@@ -2555,11 +2602,11 @@ function stepBlock(s) {
     if (D.power.has(t) && t !== D.book.ladder.step_type && t !== D.book.ladder.group_type) (kin.get(t) || kin.set(t, new Set()).get(t)).add(other);
   }
   const powers = [...kin].map(([t, ids]) => `<div class="lpow">${esc(catName(t))}: ${[...ids].sort(byName).map(entLink).join(', ')}</div>`).join('');
-  const was = x => `${esc(displayName(D.byId[x.step]))} (ch ${x.chapter})`;
+  const was = x => `${esc(displayName(D.byId[x.step]))} (${chNo(x.chapter)})`;
   const history = h => [h.passed.length ? `advanced from ${was(h.passed.at(-1))}` : '', h.earlier.length ? `earlier ${h.earlier.map(was).join(', ')}` : '',
-    ...h.rose.map(x => `rose from ${esc(x.stage.name)} (ch ${x.chapter})`)].filter(Boolean).map(t => ` <span class="lprev">${t}</span>`).join('');
-  const rows = s.holders.map(h => `<li>${who(h.holder)}${h.stage ? ` <span class="chip">${esc(h.stage.name)}</span>` : ''} <span class="chip">since ch ${h.since}</span>${newTag(h.since)}${history(h)}</li>`)
-    .concat(s.passed.map(h => `<li class="lpast">${who(h.holder)} <span class="lprev">now ${esc(displayName(D.byId[h.now]))}, ch ${h.chapter}</span></li>`));
+    ...h.rose.map(x => `rose from ${esc(x.stage.name)} (${chNo(x.chapter)})`)].filter(Boolean).map(t => ` <span class="lprev">${t}</span>`).join('');
+  const rows = s.holders.map(h => `<li>${who(h.holder)}${h.stage ? ` <span class="chip">${esc(h.stage.name)}</span>` : ''} <span class="chip">since ${chNo(h.since)}</span>${newTag(h.since)}${history(h)}</li>`)
+    .concat(s.passed.map(h => `<li class="lpast">${who(h.holder)} <span class="lprev">now ${esc(displayName(D.byId[h.now]))}, ${chNo(h.chapter)}</span></li>`));
   const holders = rows.length ? `<ul class="lholders">${rows.join('')}</ul>` : '';
   return `<div class="lstep"><div class="lname">${entLink(s.id)}${aka.length ? ` <span class="laka">also ${aka.map(esc).join(', ')}</span>` : ''} ${chLink(s.chapter)}${newTag(s.chapter)}</div>`
     + `${l.text ? `<p class="lsum">${linkify(l.text, s.id, l.chapter)}</p>` : ''}${stageList(s.stages)}${powers}${holders}</div>`;
@@ -2570,14 +2617,14 @@ const LADDER_SHAPES = {
     head: (l, on) => `<a ${goTo(ladderRoute(on ? '' : l.group))} aria-pressed="${on}">${esc(displayName(D.byId[l.group]))}</a>`,
     color: l => typeColor(D.byId[l.group].type),
     foot: l => `<a class="fopen" ${goTo('e:' + l.group)}>Open page</a>`,
-    subtitle: (spec, m) => m.ladders.length ? `${count(m.ladders.length, spec.group_type)} known by chapter ${S.n}, each from its weakest ${spec.step_type} to its strongest` : `No ${spec.group_type} has a known ${spec.step_type} by chapter ${S.n}.`,
+    subtitle: (spec, m) => m.ladders.length ? `${count(m.ladders.length, spec.group_type)} known by ${chNo(S.n, 'chapter')}, each from its weakest ${spec.step_type} to its strongest` : `No ${spec.group_type} has a known ${spec.step_type} by ${chNo(S.n, 'chapter')}.`,
     legend: spec => `Each ${esc(spec.group_type)} runs from its weakest ${esc(spec.step_type)} at the top to its strongest known at the bottom. A ${esc(spec.step_type)} shows once the book places it, with what is known of it so far and who holds it. Someone who moves up keeps the powers of the ${esc(plural(spec.step_type))} below, so they stay listed there, fainter, with where they are now.`,
   },
   shared: {
     head: () => esc(cap(plural(D.book.ladder.step_type))),
     color: () => typeColor(D.book.ladder.step_type),
     foot: () => '',
-    subtitle: (spec, m) => m.ladders.length ? `One ladder of ${plural(spec.step_type)} that everyone climbs: ${count(m.ladders[0].rungs.length, spec.step_type)} known by chapter ${S.n}, from the weakest to the strongest` : `No ${spec.step_type} is placed on the ladder by chapter ${S.n}.`,
+    subtitle: (spec, m) => m.ladders.length ? `One ladder of ${plural(spec.step_type)} that everyone climbs: ${count(m.ladders[0].rungs.length, spec.step_type)} known by ${chNo(S.n, 'chapter')}, from the weakest to the strongest` : `No ${spec.step_type} is placed on the ladder by ${chNo(S.n, 'chapter')}.`,
     legend: spec => `The ladder runs from the weakest ${esc(spec.step_type)} at the top to the strongest known at the bottom. Each ${esc(spec.step_type)} lists its sub-stages in order, weakest first, as the book names them. Each holder shows at the ${esc(spec.step_type)} and sub-stage the book last gives them. Someone who moves up stays listed at the ${esc(plural(spec.step_type))} below, fainter, with where they are now.`,
   },
 };
@@ -2795,7 +2842,7 @@ function renderMasks(m) {
   const span = f => f.first === f.last ? chLink(f.first) : `${chLink(f.first)} to ${chLink(f.last)}`;
   const face = f => `<li class="hop">${entLink(f.id)} <span class="csince">${span(f)}</span>${quotes(f.quotes.slice(0, 1))}</li>`;
   const cards = m.wearers.map(w => `<section class="famcard"><h3>${entLink(w.id)} <small>${count(w.faces.length, 'face')}</small></h3>${w.names.length ? `<p class="muted">Also goes by ${w.names.map(p => `${esc(displayName(p))} (${chLink(p.first)})`).join(', ')}</p>` : ''}<ol class="hops">${w.faces.map(face).join('')}</ol></section>`);
-  return `<div class="crumbs"><a ${goTo('home')}>Home</a></div><h1>Graph</h1>${graphTabs('masks')}<div class="subtitle">${count(m.wearers.length, 'character')} seen wearing someone else's face by chapter ${S.n}</div><div class="famlist">${cards.join('')}</div>`;
+  return `<div class="crumbs"><a ${goTo('home')}>Home</a></div><h1>Graph</h1>${graphTabs('masks')}<div class="subtitle">${count(m.wearers.length, 'character')} seen wearing someone else's face by ${chNo(S.n, 'chapter')}</div><div class="famlist">${cards.join('')}</div>`;
 }
 
 function renderFamily(m) {
@@ -2804,7 +2851,7 @@ function renderFamily(m) {
   const more = rest.length ? expander(`<span class="ifshut">Show all ${cards.length} families</span><span class="ifopen">Show fewer</span>`, rest.join('')).join('') : '';
   const fresh = freshNote({'family tie': m.families.reduce((s, f) => s + f.ties.filter(t => t.chapter === S.n).length, 0)});
   const total = m.families.reduce((s, f) => s + f.members.length, 0);
-  const subtitle = m.families.length ? `${count(m.families.length, 'family')} with ${people(total)} tied by blood or marriage by chapter ${S.n}` : `No family ties are known by chapter ${S.n}`;
+  const subtitle = m.families.length ? `${count(m.families.length, 'family')} with ${people(total)} tied by blood or marriage by ${chNo(S.n, 'chapter')}` : `No family ties are known by ${chNo(S.n, 'chapter')}`;
   return `<div class="crumbs"><a ${goTo('home')}>Home</a></div><h1>Graph</h1>${graphTabs('family')}${fresh}<div class="subtitle">${subtitle}</div>
   <div class="famlist">${cards.slice(0, FAMILY.cards).join('')}${more}</div>
   <p class="muted glegend">Each tree is one family as of this chapter, the eldest generation at the top. Lines run down from parents to their children, a thick line joins a married couple, and a bracket joins siblings whose parents are not known. Dashed lines are other kin, or ties the book only implies. A faded name with ${DAGGER} has died. Hover a line for the exact relation, and select a name to open its page.</p>`;
@@ -2879,15 +2926,25 @@ function renderPlaces(m) {
   const walk = p => [p, ...p.children.flatMap(walk)];
   const nodes = m.roots.flatMap(walk);
   const fresh = freshNote({resident: nodes.reduce((s, p) => s + p.residents.filter(x => x.chapter === S.n).length, 0)});
-  const subtitle = nodes.length ? `${people(all.size)} in ${count(nodes.length, 'place')} by chapter ${S.n}` : `No place has a known resident by chapter ${S.n}`;
+  const subtitle = nodes.length ? `${people(all.size)} in ${count(nodes.length, 'place')} by ${chNo(S.n, 'chapter')}` : `No place has a known resident by ${chNo(S.n, 'chapter')}`;
   return `<div class="crumbs"><a ${goTo('home')}>Home</a></div><h1>Graph</h1>${graphTabs('places')}${fresh}<div class="subtitle">${subtitle}</div>
   <div class="places"><ul class="ptree">${known.map(placeNode).join('')}</ul>${empty.length ? expander(`<span class="ifshut">${showAll(empty.length, 'place')} where no one is known to be</span><span class="ifopen">Hide ${empty.length === 1 ? 'it' : 'them'}</span>`, `<ul class="ptree">${empty.map(placeNode).join('')}</ul>`).join('') : ''}</div>
   <p class="muted glegend">Places nest inside the places the book says they lie in. Each person who lives, works or studies somewhere is listed under the most specific place known, with the book's words for the tie, and a place's count includes everyone in the places inside it.</p>`;
 }
 
+function renderBooks() {
+  const box = $('book');
+  box.hidden = !D.books.length;
+  if (box.hidden) return;
+  box.innerHTML = `<option value="">Full series</option><optgroup label="This book, earlier books read">${D.books.map((b, i) => `<option value="${i + 1}">${esc(bookName(i))}</option>`).join('')}</optgroup>`;
+  box.value = S.b;
+}
+
 function render() {
+  [$('n').min, $('n').max] = scope();
   $('n').value = S.n;
-  $('nlab').textContent = S.n;
+  $('nlab').textContent = D.books.length ? chNo(S.n) : S.n;
+  renderBooks();
   $('ctitle').textContent = ctitle(S.n);
   const vol = D.volumes.length > 1 ? volumeAt(S.n) : null, vb = $('vol');
   vb.hidden = !vol;
@@ -2920,7 +2977,7 @@ function showHover(el) {
   const l = lede(e), al = visAliases(e).filter(a => a !== displayName(e));
   const said = el.dataset.rels ? el.dataset.rels.split('\n') : [];
   const rels = said.length ? `<ul class="hrels">${said.slice(0, 4).map(t => `<li>${esc(t)}</li>`).join('')}${said.length > 4 ? `<li class="muted">and ${said.length - 4} more</li>` : ''}</ul>` : '';
-  hover.innerHTML = `<h4>${esc(displayName(e))}</h4><div class="muted">${esc(cap(e.type))} &middot; since ch ${e.first} &middot; ${visFacts(e.id).length} facts</div>${al.length ? `<div class="muted">aka ${al.slice(0, FEW).map(esc).join(', ')}${al.length > FEW ? ` and ${al.length - FEW} more` : ''}</div>` : ''}${rels}<p>${esc(rels ? clip(l.text, 220) : l.text)}</p>`;
+  hover.innerHTML = `<h4>${esc(displayName(e))}</h4><div class="muted">${esc(cap(e.type))} &middot; since ${chNo(e.first)} &middot; ${visFacts(e.id).length} facts</div>${al.length ? `<div class="muted">aka ${al.slice(0, FEW).map(esc).join(', ')}${al.length > FEW ? ` and ${al.length - FEW} more` : ''}</div>` : ''}${rels}<p>${esc(rels ? clip(l.text, 220) : l.text)}</p>`;
   hover.classList.add('show');
   const spot = hoverSpot((el.querySelector('circle') || el).getBoundingClientRect(), hover.offsetWidth, hover.offsetHeight, innerWidth, innerHeight);
   hover.style.left = spot.left + 'px';
@@ -2943,7 +3000,7 @@ function volumeAt(n) {
 function volumeTicks() {
   const list = document.createElement('datalist');
   list.id = 'volticks';
-  list.innerHTML = D.volumes.map(v => `<option value="${v.to}" label="${esc(v.name)}"></option>`).join('');
+  list.innerHTML = D.volumes.map(v => `<option value="${v.to}"></option>`).join('');
   document.body.appendChild(list);
   $('n').setAttribute('list', 'volticks');
 }
@@ -2958,7 +3015,7 @@ function renderChecks() {
   const groups = Object.keys(CHECK_KINDS).map(k => [k, rows.filter(c => c.kind === k)]).filter(([, g]) => g.length);
   const row = c => `<li class="checkrow"><div>${entLink(c.entity)} <span class="muted">${esc(c.reason)}</span> ${chLink(c.chapter)}</div>
     <div class="checkbtns"><button data-check-right="${c.id}">Looks right</button><button data-check-wrong="${c.id}">Wrong</button></div></li>`;
-  return `<h1>Needs checking</h1><div class="subtitle">Pages the build is least sure of, up to chapter ${S.n}. Answer one and it leaves this list; your answer is saved with your notes.${answered ? ` ${answered} answered so far.` : ''}</div>`
+  return `<h1>Needs checking</h1><div class="subtitle">Pages the build is least sure of, up to ${chNo(S.n, 'chapter')}. Answer one and it leaves this list; your answer is saved with your notes.${answered ? ` ${answered} answered so far.` : ''}</div>`
     + (NOTES.on ? '' : '<div class="note">Start the wiki with <code>annalist serve</code> to save answers.</div>')
     + (groups.length ? groups.map(([k, g]) => `<h2>${esc(CHECK_KINDS[k])} <span class="muted">(${g.length})</span></h2><ul class="list checks">${g.map(row).join('')}</ul>`).join('')
       : '<p class="muted">Nothing left to check up to this chapter.</p>');
@@ -2992,7 +3049,7 @@ function reportLabel() { $('report').textContent = NOTES.count ? `Report a probl
 function pageTitle() { return document.querySelector('#main h1')?.textContent.trim() || 'Home'; }
 function openReport() {
   const box = $('reportbox');
-  box.innerHTML = `<h4>Report a problem</h4><div class="muted">${esc(pageTitle())} &middot; chapter ${S.n}</div>
+  box.innerHTML = `<h4>Report a problem</h4><div class="muted">${esc(pageTitle())} &middot; ${chNo(S.n, 'chapter')}</div>
     <textarea id="reporttext" rows="5" placeholder="What is wrong here, and what should it say?"></textarea>
     <div class="reportrow"><span class="muted" id="reportmsg"></span><button data-report-cancel>Cancel</button><button class="primary" data-report-save>Save note</button></div>`;
   box.hidden = false;
@@ -3022,7 +3079,7 @@ async function saveReport() {
 }
 
 function setN(n) {
-  S.n = Math.min(Math.max(1, n), D.book.max);
+  S.n = inScope(n);
   store.set(D.storeKey + ':seen', '1');
   cancelAnimationFrame(setN.raf);
   setN.raf = requestAnimationFrame(() => { writeHash(); render(); });
@@ -3035,7 +3092,7 @@ function search() {
   const hits = findEntries($('q').value, D.entities.filter(full), (a, b) => visFacts(b.id).length - visFacts(a.id).length);
   const byType = new Map();
   for (const hit of hits) (byType.get(hit.e.type) || byType.set(hit.e.type, []).get(hit.e.type)).push(hit);
-  const row = h => `<div data-res="${h.e.id}"${h === hits[0] ? ' class="sel"' : ''} role="option"><span>${hitName(h)}</span><small>ch ${h.e.first}</small></div>`;
+  const row = h => `<div data-res="${h.e.id}"${h === hits[0] ? ' class="sel"' : ''} role="option"><span>${hitName(h)}</span><small>${chNo(h.e.first)}</small></div>`;
   box.innerHTML = [...byType].map(([type, rows]) => `<div class="rgroup" role="group" aria-label="${esc(catName(type))}"><div class="rhead" aria-hidden="true">${esc(catName(type))}<span>${rows.length}</span></div>${rows.slice(0, SEARCH.perType).map(row).join('')}</div>`).join('')
     || '<div class="muted">No matches up to this chapter</div>';
   box.classList.add('open');
@@ -3106,6 +3163,7 @@ function wire() {
     if (!store.get('wiki-theme')) document.documentElement.dataset.theme = ev.matches ? 'dark' : 'light';
   });
   $('n').addEventListener('input', ev => setN(+ev.target.value));
+  $('book').addEventListener('change', ev => { S.b = ev.target.value; setN(S.n); });
   $('q').addEventListener('input', search);
   $('q').addEventListener('keydown', ev => {
     if (ev.key === 'Enter') $('results').querySelector('[data-res]')?.click();

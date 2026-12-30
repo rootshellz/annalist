@@ -18,6 +18,7 @@ from .link import cmd_link
 from .relate import cmd_relate
 from .resolve import cmd_resolve
 from .scorecard import cmd_eval
+from .series import cmd_series
 from .serve import cmd_serve
 from .retype import cmd_retype
 from .newtypes import cmd_newtypes
@@ -33,17 +34,10 @@ from .volume import cmd_volume
 from .wordings import cmd_wordings
 
 
-def main():
-    parser = argparse.ArgumentParser(prog="annalist")
-    sub = parser.add_subparsers(dest="command", required=True)
-
-    p = sub.add_parser("build", description="Run every stage from epub to site and review, skipping stages whose outputs are current.")
-    p.add_argument("epub")
-    p.add_argument("workdir", nargs="?", help="default: runs/<epub name>")
+def build_options(p):
     p.add_argument("--to", type=int, help="read only chapters 1 to N")
     p.add_argument("--yes", action="store_true", help="run without asking after printing the estimate")
     p.add_argument("--dry-run", action="store_true", help="print chapter word counts and the plan with estimated cost and time, then stop")
-    p.add_argument("--volumes", help='chapter ranges of the volumes, such as "1-213,214-482" or "Dawn=1-213,Exile=214-482"')
     p.add_argument("--jobs", type=int, default=6)
     p.add_argument("--budget", type=float, help="stop before the next stage once this build has spent this many dollars, counting the earlier invocations it resumes")
     p.add_argument("--strict", type=int, nargs="?", const=0, metavar="N",
@@ -51,7 +45,27 @@ def main():
     p.add_argument("--backend", help="backend name written to book.json: claude-cli, anthropic, openai, or fake")
     p.add_argument("--model", help="backend model written to book.json")
     p.add_argument("--option", action="append", help="backend option KEY=VALUE written to book.json; repeat for more")
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="annalist")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p = sub.add_parser("build", description="Run every stage from epub to site and review, skipping stages whose outputs are current.")
+    p.add_argument("epub")
+    p.add_argument("workdir", nargs="?", help="default: runs/<epub name>")
+    p.add_argument("--volumes", help='chapter ranges of the volumes, such as "1-213,214-482" or "Dawn=1-213,Exile=214-482"')
+    build_options(p)
     p.set_defaults(func=cmd_build)
+
+    p = sub.add_parser("series", description="Build one wiki from the books of a series, in reading order. Chapter numbers run on from book to book, "
+                                             "so what one book shows is known in the next. Run it again with one more epub to add a book.")
+    p.add_argument("workdir")
+    p.add_argument("epubs", nargs="+", metavar="epub")
+    p.add_argument("--from", dest="source", metavar="RUN", help="start from the read of a run built from the first epub, which is copied and left as it is")
+    p.add_argument("--title", help="title of the series, written to book.json when it has none")
+    build_options(p)
+    p.set_defaults(func=cmd_series)
 
     p = sub.add_parser("apply", description="After a build, bring the wiki and the site up to date with an edited corrections.json. "
                                             "Reruns only render and export, asks the model only for the page text the corrections change, "
