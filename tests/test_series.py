@@ -178,6 +178,18 @@ class SeriesTest(unittest.TestCase):
         html = self.views("home@6", change=change)["home@6"]
         self.assertIn("Everything known up to Book 2, chapter 1: THE BLUE LAMP", html)
 
+    def test_each_book_shows_its_own_printed_numbers(self):
+        def change(wiki):
+            for c, label in zip(wiki["chapters"], [{"name": "Prologue", "title": "Prologue"}, {"no": 1}, {"no": 2}, {"no": 3}, {"name": "Epilogue", "title": "Epilogue"}]):
+                c.update(label)
+            wiki["entities"][0].update(first=1, name_chapter=1, summary={"chapter": 1, "text": "Seen (ch 1, 2, 3, 6) and in chapter 5."})
+        eid = self.json("site/data/wiki.json")["entities"][0]["id"]
+        out = self.views("home@4", "home@7", "route:chapters@7", f"{eid}@7", change=change)
+        self.assertIn("Everything known up to Book 1, chapter 3:", out["home@4"])
+        self.assertIn("Everything known up to Book 2, chapter 2:", out["home@7"])
+        self.assertIn("Synopses of Book 1, Prologue to Book 2, chapter 2", out["route:chapters@7"]["html"])
+        self.assertIn("Seen (Book 1, Prologue, Book 1, ch 1, 2, Book 2, ch 1) and in Book 1, Epilogue.", re.sub(r"<[^>]*>", "", out[f"{eid}@7"]))
+
     def test_a_single_book_keeps_plain_chapter_numbers(self):
         path = self.book.root / "alone.json"
         path.write_text(json.dumps(self.alone), encoding="utf-8")
