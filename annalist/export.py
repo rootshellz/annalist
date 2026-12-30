@@ -8,6 +8,7 @@ from pathlib import Path
 from .book import added_types
 from .checks import site_checks
 from .corrections import correct_profiles, EVERY_CORRECTION, kept_deaths
+from .epub import BOOKS_FILE
 from .families import line_family, read_families, read_lines
 from .files import read_json, review_tools
 from .llm import cached_reply
@@ -185,6 +186,12 @@ def stamp_assets(outdir):
     page.write_text(html, encoding="utf-8")
 
 
+def series_books(workdir, last):
+    """The books of a series with a chapter read, or an empty dict when the wiki covers only one."""
+    books = [{"title": b["title"], "from": b["from"], "to": min(b["to"], last)} for b in read_json(workdir / BOOKS_FILE, []) if b["from"] <= last]
+    return {"books": books} if len(books) > 1 else {}
+
+
 def build(workdir, theme):
     book = {**read_json(workdir / "book.json", {}), **theme}
     title = book.get("title") or workdir.name
@@ -285,7 +292,7 @@ def build(workdir, theme):
         if record.get("nameless") and not is_stub({"name": record["name"]}):
             record["named_from"] = min([record["name_chapter"]] + [a["chapter"] for a in record["aliases"] if spelling_variant(a["name"], record["name"])])
     return kb.problems + missed, {
-        "book": {"title": title, "max": last,
+        "book": {"title": title, "max": last, **series_books(workdir, last),
                  "public_domain": book.get("public_domain") is True, "theme": book.get("theme") or stored_theme(title),
                  "power_types": sorted(categories), "parents": kinds.parents, "labels": category_labels(categories, texts),
                  "added": {t: spec["chapter"] for t, spec in added.items()},

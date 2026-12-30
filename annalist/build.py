@@ -277,7 +277,7 @@ STAGES = (
           code=("render",)),
     Stage("export", lambda run: cmd_export(Namespace(workdir=str(run.workdir), outdir=str(run.workdir / "site"), public=False, theme=None)),
           STATE + ("chapters.json", *TYPED, "merges.json", "discover.json", "relate.json", "link.json", "vet.json", "leads.json", "sweep.json", "tiers.json", "profiles.json", "answers.json",
-                   "ending.json", "volumes", ARCS_FILE, "ladders.json", "families.json", "corrections.json", "proofread.json"),
+                   "ending.json", "volumes", ARCS_FILE, "ladders.json", "families.json", "corrections.json", "proofread.json", BOOKS_FILE),
           lambda run: ["site/data/wiki.json"], code=("export", "site", "themes")),
     Stage("review", lambda run: cmd_review(Namespace(workdir=str(run.workdir))),
           STATE + (*TYPED, "merges.json", "discover.json", "relate.json", "link.json", "vet.json", "profiles.json", "ladders.json"),

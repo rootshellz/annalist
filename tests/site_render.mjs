@@ -129,6 +129,7 @@ for (const view of views) {
     : id === 'hoverspot' ? a.hoverSpot(...JSON.parse(focus))
     : id === 'hover' ? (a.showHover({dataset: {ent: focus}, querySelector: () => null, getBoundingClientRect: () => ({top: 0, bottom: 20, left: 0})}), nodes.hover.innerHTML)
     : id === 'header' ? {brand: nodes.brand.textContent, title: document.title}
+    : id === 'slider' ? {label: document.getElementById('nfor').textContent, chapter: nodes.nlab.textContent}
     : id === 'search' ? (document.getElementById('q').value = focus, a.search(), nodes.results.innerHTML)
     : id === 'gsearch' ? boxed(box => a.graphSearch({value: focus}, box, x => x))
     : id === 'ssearch' ? (a.G.story.drop = new Set(new URLSearchParams(query).getAll('drop')), boxed(box => a.storySearch({value: focus}, box, a.graphAt('story'))))

@@ -1,10 +1,11 @@
 import json
+import re
 import shutil
 import sys
 import unittest
 from pathlib import Path
 
-from tests.test_build import build_script, MiniBuild, MINI, plan_rows, ran
+from tests.test_build import build_script, MiniBuild, MINI, plan_rows, ran, site_views
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "data"))
 from build_ladder import write_epub
@@ -108,6 +109,75 @@ class SeriesTest(unittest.TestCase):
 
     def test_a_rebuild_reruns_nothing(self):
         self.assertEqual(ran(self.again.stdout), [])
+
+
+    def views(self, *views, change=None):
+        wiki = self.json("site/data/wiki.json")
+        if change:
+            change(wiki)
+        path = self.book.root / "views.json"
+        path.write_text(json.dumps(wiki), encoding="utf-8")
+        return site_views(path, *views)
+
+    def test_the_site_data_lists_the_books(self):
+        self.assertEqual(self.json("site/data/wiki.json")["book"]["books"],
+                         [{"title": "The Salt Ledger", "from": 1, "to": 5}, {"title": "The Blue Lamp Oath", "from": 6, "to": 7}])
+        self.assertNotIn("books", self.alone["book"])
+
+    def test_every_view_numbers_chapters_within_their_book(self):
+        wiki = self.json("site/data/wiki.json")
+        ines = next(e["id"] for e in wiki["entities"] if e["name"] == "Ines Varro")
+        out = self.views("home@7", "chapter:6@7", f"{ines}@7", f"{ines}@7?tab=facts", "mysteries@7", "route:chapters@7", "route:graph:story@7",
+                         "route:graph@7", "route:cat:character@7", f"hover:{ines}@7", "search:Ines@7", *(f"volume:{v['id']}@7" for v in wiki["volumes"]))
+        pages = {k: v["html"] if isinstance(v, dict) else v for k, v in out.items()}
+        for view, html in pages.items():
+            text = re.sub(r"<[^>]*>", " ", html)
+            self.assertNotRegex(text, r"(?i)(?<!Book \d, )\bch(apters?)? \d", view)
+            self.assertNotRegex(text, r"(?i)\bch(apters?)? [67]\b", view)
+        self.assertIn("Everything known up to Book 2, chapter 2: Nine Nights", pages["home@7"])
+        self.assertIn("Book 2, ch 1", pages["chapter:6@7"])
+        self.assertIn("Book 1, chapter 1 to Book 2, chapter 2", pages["route:chapters@7"])
+        self.assertIn(">Book 2</text>", pages["route:graph:story@7"])
+
+    def test_prose_that_names_a_chapter_names_its_book(self):
+        texts = {"In chapter 6, she waits (ch 7).": "In Book 2, chapter 1, she waits (Book 2, ch 2).",
+                 "Seen twice (ch 2, 3).": "Seen twice (Book 1, ch 2, 3).",
+                 "Seen twice (ch 2, ch 7).": "Seen twice (Book 1, ch 2, Book 2, ch 2).",
+                 "Over chapters 4 to 7 it burns.": "Over Book 1, chapter 4 to Book 2, chapter 2 it burns.",
+                 "Over chapters 6 and 7 it burns.": "Over Book 2, chapters 1 and 2 it burns.",
+                 "In chapter 6, 12 men and chapter 400 of a scroll.": "In Book 2, chapter 1, 12 men and chapter 400 of a scroll."}
+        for text, wanted in texts.items():
+            def change(wiki):
+                wiki["entities"][0].update(name="Book", name_chapter=1, first=1, summary={"chapter": 1, "text": text})
+            eid = self.json("site/data/wiki.json")["entities"][0]["id"]
+            html = self.views(f"{eid}@7", change=change)[f"{eid}@7"]
+            self.assertIn(wanted, re.sub(r"<[^>]*>", "", html))
+
+    def test_a_chapter_reference_in_a_section_links_to_that_chapter(self):
+        def change(wiki):
+            ines = next(e for e in wiki["entities"] if e["name"] == "Ines Varro")
+            ines["history"] = [{"arc": "Later", "start": 6, "end": 7, "shown": 7, "text": "She returns (ch 6)."}]
+            wiki["entities"].append({**ines, "id": "book", "name": "Book", "aliases": [], "history": []})
+            wiki["facts"].append({**wiki["facts"][0], "id": "x", "entity": "book"})
+        ines = next(e["id"] for e in self.json("site/data/wiki.json")["entities"] if e["name"] == "Ines Varro")
+        html = self.views(f"{ines}@7", change=change)[f"{ines}@7"]
+        self.assertRegex(html, r'\(<a data-go="ch:6"[^>]*>Book 2, ch 1</a>\)')
+
+    def test_a_book_the_reader_has_not_reached_keeps_its_title_hidden(self):
+        out = self.views("route:home@5", "header@5", "route:home@6")
+        for view in ("route:home@5", "header@5"):
+            self.assertNotIn("Blue Lamp Oath", json.dumps(out[view]))
+        self.assertIn("The Blue Lamp Oath", out["route:home@6"]["html"])
+
+    def test_the_header_names_the_book_beside_the_slider(self):
+        self.assertEqual(self.views("route:home@6", "slider@6")["slider@6"], {"label": "I'm on", "chapter": "Book 2, ch 1"})
+
+    def test_a_single_book_keeps_plain_chapter_numbers(self):
+        path = self.book.root / "alone.json"
+        path.write_text(json.dumps(self.alone), encoding="utf-8")
+        out = site_views(path, "route:home@5", "slider@5")
+        self.assertIn("Everything known up to chapter 5:", out["route:home@5"]["html"])
+        self.assertEqual(out["slider@5"]["chapter"], 5)
 
 
 class SeriesRefusalTest(unittest.TestCase):
