@@ -179,6 +179,27 @@ class SeriesTest(unittest.TestCase):
         self.assertIn("Everything known up to chapter 5:", out["route:home@5"]["html"])
         self.assertEqual(out["slider@5"]["chapter"], 5)
 
+    def test_a_book_ahead_of_the_slider_is_untitled_in_the_menu(self):
+        out = self.views("route:home@5", "books@5", "route:home@6", "books@6")
+        for view in ("route:home@5", "books@5"):
+            self.assertNotIn("Blue Lamp Oath", json.dumps(out[view]))
+        self.assertIn("Book 2<", out["books@5"]["html"])
+        self.assertIn("Book 2: The Blue Lamp Oath", out["books@6"]["html"])
+
+    def test_one_book_limits_the_slider_to_its_chapters(self):
+        out = self.views("books:2@2", "books:1@7", "books:@3", "hash:n=7&b=2@1", "hash:n=3&b=2@1", "hash:n=7&b=9@1", "hash:n=6@1")
+        self.assertEqual([(out[v]["b"], out[v]["n"], out[v]["min"], out[v]["max"]) for v in ("books:2@2", "books:1@7", "books:@3")],
+                         [("2", 6, 6, 7), ("1", 5, 1, 5), ("", 3, 1, 7)])
+        self.assertIn("n=6&b=2", out["books:2@2"]["url"])
+        self.assertEqual([(out[f"hash:{h}@1"]["b"], out[f"hash:{h}@1"]["n"]) for h in ("n=7&b=2", "n=3&b=2", "n=7&b=9", "n=6")],
+                         [("2", 7), ("", 3), ("", 7), ("", 6)])
+
+    def test_a_single_book_has_no_menu(self):
+        path = self.book.root / "alone.json"
+        path.write_text(json.dumps(self.alone), encoding="utf-8")
+        out = site_views(path, "books@5")
+        self.assertTrue(out["books@5"]["hidden"])
+
 
 class SeriesRefusalTest(unittest.TestCase):
     @classmethod

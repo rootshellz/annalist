@@ -1,7 +1,7 @@
 const D = {};
 const WIKI = document.currentScript?.dataset.wiki || 'data/wiki.json';
-const S = {n: 1, p: 'home', tab: '', m: '', sort: ''};
-const HASH_KEYS = ['n', 'p', 'tab', 'm', 'sort'];
+const S = {n: 1, b: '', p: 'home', tab: '', m: '', sort: ''};
+const HASH_KEYS = ['n', 'b', 'p', 'tab', 'm', 'sort'];
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const cap = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
@@ -26,6 +26,8 @@ const chCap = (n, word) => cap(chNo(n, word));
 const chSpan = (from, to, one = 'ch', many = one) => inBook(from)?.no === inBook(to)?.no ? `${chNo(from, many)} to ${ownNo(to)}` : `${chNo(from, one)} to ${chNo(to, one)}`;
 const chList = ns => ns.map((n, i) => i && inBook(n)?.no === inBook(ns[i - 1])?.no ? `, ${ownNo(n)}` : `${i ? '; ' : ''}${chNo(n)}`).join('');
 const bookName = i => `Book ${i + 1}` + (D.books[i].from <= S.n ? `: ${D.books[i].title}` : '');
+const scope = () => { const b = D.books[S.b - 1]; return b ? [b.from, b.to] : [1, D.book.max]; };
+const inScope = n => { const [lo, hi] = scope(); return Math.min(Math.max(lo, n), hi); };
 
 const PROSE = new Set(['text', 'payoff', 'answer', 'explanation', 'reason', 'overview', 'development', 'circumstances', 'summary', 'event']);
 const CH_REF = /(\(?)\b(ch(?:apter)?)(s?)(\.?) ?(\d+)((?:(?:, and |, | and | or | to |-|–)\d+\b)*)/gi;
@@ -73,7 +75,6 @@ async function load() {
   applyTheme(D.book.theme || {});
   document.title = D.book.title;
   $('brand').textContent = D.book.title;
-  $('n').max = D.book.max;
   if (D.books.length) $('nfor').textContent = "I'm on";
 }
 
@@ -345,12 +346,15 @@ function hashFor(patch) {
 function readHash() {
   const h = new URLSearchParams(location.hash.slice(1));
   for (const k of HASH_KEYS) if (h.has(k)) S[k] = k === 'n' ? +h.get(k) : h.get(k);
+  if (!h.has('b')) S.b = h.has('n') ? '' : store.get(D.storeKey + ':book') || '';
   if (!h.has('n')) S.n = +store.get(D.storeKey) || 1;
   S.n = Math.min(Math.max(1, S.n || 1), D.book.max);
+  if (!D.books[S.b - 1] || inScope(S.n) !== S.n) S.b = '';
 }
 function writeHash() {
   history.replaceState(null, '', '#' + hashFor({}));
   store.set(D.storeKey, S.n);
+  if (D.books.length) store.set(D.storeKey + ':book', S.b);
 }
 function go(patch) {
   const page = patch.p && patch.p !== S.p;
@@ -2927,9 +2931,19 @@ function renderPlaces(m) {
   <p class="muted glegend">Places nest inside the places the book says they lie in. Each person who lives, works or studies somewhere is listed under the most specific place known, with the book's words for the tie, and a place's count includes everyone in the places inside it.</p>`;
 }
 
+function renderBooks() {
+  const box = $('book');
+  box.hidden = !D.books.length;
+  if (box.hidden) return;
+  box.innerHTML = `<option value="">Full series</option><optgroup label="This book, earlier books read">${D.books.map((b, i) => `<option value="${i + 1}">${esc(bookName(i))}</option>`).join('')}</optgroup>`;
+  box.value = S.b;
+}
+
 function render() {
+  [$('n').min, $('n').max] = scope();
   $('n').value = S.n;
   $('nlab').textContent = D.books.length ? chNo(S.n) : S.n;
+  renderBooks();
   $('ctitle').textContent = ctitle(S.n);
   const vol = D.volumes.length > 1 ? volumeAt(S.n) : null, vb = $('vol');
   vb.hidden = !vol;
@@ -3064,7 +3078,7 @@ async function saveReport() {
 }
 
 function setN(n) {
-  S.n = Math.min(Math.max(1, n), D.book.max);
+  S.n = inScope(n);
   store.set(D.storeKey + ':seen', '1');
   cancelAnimationFrame(setN.raf);
   setN.raf = requestAnimationFrame(() => { writeHash(); render(); });
@@ -3148,6 +3162,7 @@ function wire() {
     if (!store.get('wiki-theme')) document.documentElement.dataset.theme = ev.matches ? 'dark' : 'light';
   });
   $('n').addEventListener('input', ev => setN(+ev.target.value));
+  $('book').addEventListener('change', ev => { S.b = ev.target.value; setN(S.n); });
   $('q').addEventListener('input', search);
   $('q').addEventListener('keydown', ev => {
     if (ev.key === 'Enter') $('results').querySelector('[data-res]')?.click();

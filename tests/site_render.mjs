@@ -17,7 +17,7 @@ const context = {document, window: {addEventListener: noop, scrollTo: noop}, loc
   fetch: async () => ({json: async () => JSON.parse(readFileSync(wikiPath, 'utf8'))}), console, URLSearchParams,
   requestAnimationFrame: () => 0, cancelAnimationFrame: noop, performance, scrollX: 0, scrollY: 0, innerWidth: 1200, innerHeight: 800};
 vm.createContext(context);
-vm.runInContext(readFileSync(app, 'utf8') + '\nglobalThis.__app = {S, G, D, volumeAt, renderEntity, renderMysteries, renderGraph, mainCharacter, shownNames, renderHome, renderChapter, renderVolume, counts, graphAt, qState, load, go, search, graphSearch, storySearch, readHash, REL_GROUPS, TYPE_GROUPS, predicate, questions: () => D.questions, ORBIT, fitView, labelSpots, outward, revealTiming, CAT_COLS, hoverSpot, showHover};', context);
+vm.runInContext(readFileSync(app, 'utf8') + '\nglobalThis.__app = {S, G, D, volumeAt, renderEntity, renderMysteries, renderGraph, mainCharacter, shownNames, renderHome, renderChapter, renderVolume, counts, graphAt, qState, load, go, setN, render, search, graphSearch, storySearch, readHash, REL_GROUPS, TYPE_GROUPS, predicate, questions: () => D.questions, ORBIT, fitView, labelSpots, outward, revealTiming, CAT_COLS, hoverSpot, showHover};', context);
 await context.__app.load();
 await new Promise(r => setTimeout(r));
 
@@ -103,6 +103,13 @@ const toggled = (route, query) => {
   for (const _ of [1, 2]) { dispatch('click', {target: button}); steps.push(state()); }
   return steps;
 };
+const bookState = () => ({html: nodes.book.innerHTML, hidden: nodes.book.hidden, b: a.S.b, n: a.S.n, min: nodes.n.min, max: nodes.n.max, label: nodes.nlab.textContent, url});
+const books = pick => {
+  if (pick != null) { a.S.b = pick; a.setN(a.S.n); a.go({}); }
+  else a.render();
+  return bookState();
+};
+const opened = hash => { context.location.hash = '#' + hash; a.readHash(); a.render(); context.location.hash = ''; return bookState(); };
 const boxed = fill => { const box = node(); fill(box); return box.innerHTML; };
 for (const view of views) {
   const [page, rest] = view.split('@');
@@ -129,6 +136,8 @@ for (const view of views) {
     : id === 'hoverspot' ? a.hoverSpot(...JSON.parse(focus))
     : id === 'hover' ? (a.showHover({dataset: {ent: focus}, querySelector: () => null, getBoundingClientRect: () => ({top: 0, bottom: 20, left: 0})}), nodes.hover.innerHTML)
     : id === 'header' ? {brand: nodes.brand.textContent, title: document.title}
+    : id === 'books' ? books(focus)
+    : id === 'hash' ? opened(focus)
     : id === 'slider' ? {label: document.getElementById('nfor').textContent, chapter: nodes.nlab.textContent}
     : id === 'search' ? (document.getElementById('q').value = focus, a.search(), nodes.results.innerHTML)
     : id === 'gsearch' ? boxed(box => a.graphSearch({value: focus}, box, x => x))
