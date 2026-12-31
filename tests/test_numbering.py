@@ -44,6 +44,11 @@ class ChapterLabelsTest(unittest.TestCase):
     def test_the_first_chapter_of_the_next_book_keeps_no_number(self):
         self.assertEqual(labels(*(f"{n}: Rain" for n in range(1, 9)), "1: Another Rain"), [*range(1, 9), None])
 
+    def test_a_number_repeated_by_the_next_chapter_stays_with_the_first(self):
+        self.assertEqual(labels("Chapter 1", "Chapter 2", "Chapter 2, The Salt Ledger", "Chapter 3", "Chapter 4", "Chapter 5", "Chapter 6", "Chapter 7"),
+                         [1, 2, None, 3, 4, 5, 6, 7])
+        self.assertEqual(labels("One", "Two", *(f"Chapter {n}" for n in range(1, 13))), [None, None, *range(1, 13)])
+
     def test_a_title_that_cannot_stand_in_a_sentence_is_no_name(self):
         self.assertEqual(labels("1", "2", "3", "4", "5", "6", "c325", "The Salt Ledger", "A" + " long" * 12, "<b>", "file_7", "Unknown"), [*range(1, 7)] + [None] * 6)
 

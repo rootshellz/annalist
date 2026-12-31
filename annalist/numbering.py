@@ -47,11 +47,12 @@ def title_number(title):
 
 
 def rising(numbers):
-    """The positions of the longest run of rising numbers, skipping None."""
-    lowest, ends, before = [], [], {}
+    """The positions of the longest run of rising numbers, skipping None. A number given twice in a row counts at its first place."""
+    lowest, ends, before, previous = [], [], {}, None
     for i, n in enumerate(numbers):
-        if n is None:
+        if n is None or n == previous:
             continue
+        previous = n
         k = bisect_left(lowest, n)
         lowest[k:k + 1] = [n]
         ends[k:k + 1] = [i]
