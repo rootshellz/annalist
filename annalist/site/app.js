@@ -1043,6 +1043,7 @@ function hopsFrom(focus, links) {
 }
 
 function egoAt(focus) {
+  if (focus === null) return {view: 'characters', focus, nodes: [], edges: [], links: [], bubbles: [], bands: [], more: 0};
   const types = shownTypes('characters');
   const rows = drawnRows();
   const toFocus = new Map();
@@ -1399,6 +1400,7 @@ function renderGraph(arg) {
   const bar = graphTabs(m.view) + freshNote({entry: m.nodes.filter(nd => nd.fresh).length, tie: m.links.filter(l => l.fresh).length});
   const entries = m.nodes.filter(nd => !nd.ghost).length;
   const subtitle = path ? pathSummary(m) : whole ? wholeSummary(m, entries)
+    : m.focus === null ? `No ties between characters are known by chapter ${S.n}`
     : `${entries - 1} of ${entries - 1 + m.bubbles.reduce((s, b) => s + b.members.length, 0)} linked to ${entLink(m.focus)} by chapter ${S.n}${backToDefault(m.focus)}`;
   const option = (key, text) => `<label class="gopt"><input type="checkbox" data-gopt="${key}"${G[key] ? ' checked' : ''}> ${text}</label>`;
   const toggles = (whole ? option('isolates', 'Entries with no relations') + (m.ties > m.cap ? option('allTies', 'Show all ties') : '') : '')
@@ -1423,6 +1425,7 @@ function backToDefault(focus) {
 }
 
 function wholeSummary(m, entries) {
+  if (m.focus === null) return `No entries are known by chapter ${S.n}`;
   const drawn = m.links.filter(l => !l.same).length, noun = shownTypes('all').size === 1 && shownTypes('all').has('character') ? 'people' : 'entries';
   const shown = drawn < m.ties ? `the ${drawn} longest-running of ${m.ties} ties` : `all ${m.ties} ties`;
   return `${entries} ${noun} around ${entLink(m.focus)}, ${shown}, by chapter ${S.n}`;

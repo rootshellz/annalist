@@ -71,6 +71,18 @@ class GraphTest(unittest.TestCase):
                 if e["first"] > n:
                     self.assertNotIn(e["name"], shown, f"chapter {n}")
 
+    def test_a_graph_before_any_tie_or_entry_says_so(self):
+        bare = {**self.wiki, "relations": []}
+        g = self.graph("graph@2", wiki=bare)
+        self.assertEqual((g["model"]["nodes"], g["model"]["focus"]), ([], None))
+        self.assertIn("No ties between characters are known by chapter 2", self.text(g["html"]))
+        self.assertIn("No relations to draw", g["html"])
+        self.assertIn("graph:all", g["html"])
+        ines = self.id["Ines Varro"]
+        self.assertEqual(self.labels(self.graph(f"graph:{ines}@2", wiki=bare)["model"]), {"Ines Varro"})
+        empty = {**bare, "entities": [], "facts": [], "questions": []}
+        self.assertIn("No entries are known by chapter 1", self.text(self.graph("graph:all@1", wiki=empty)["html"]))
+
     def test_sister_wren_is_her_own_node_until_chapter_4_names_her_livia_hale(self):
         at3, at4 = self.graph("graph:all@3?allTypes=1")["model"], self.graph("graph:all@4?allTypes=1")["model"]
         self.assertIn(("Sister Wren", "archivist of", "Brannoc Abbey"), self.edges(at3))
