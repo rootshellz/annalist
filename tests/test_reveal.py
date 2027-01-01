@@ -16,6 +16,7 @@ def script_without_the_read_merge(reveal):
     script["replies"][:0] = [
         {"purpose": "resolve", "contains": "Name: Sister Wren", "reply": {"same": True, "canonical_name": "Livia Hale",
                                                                           "reason": "Chapter 4 says Wren is Livia."}},
+        {"purpose": "verdict", "reply": {"conclusion": "same"}},
         {"purpose": "reveal", "contains": "ENTRY A", "reply": reveal}]
     return script
 
@@ -77,6 +78,7 @@ def script_with_cross_type_names():
     script["replies"][:0] = [
         {"purpose": "resolve", "contains": "Name: T. H.", "reply": {"same": True, "canonical_name": "Tomas Hale", "reason": "His initials."}},
         {"purpose": "resolve", "contains": "Name: Sister Wren", "reply": {"same": True, "canonical_name": "Livia Hale", "reason": "Same woman."}},
+        {"purpose": "verdict", "reply": {"conclusion": "same"}},
         {"purpose": "reveal", "contains": "ENTRY A", "reply": {"chapter": 4, "quote": REVEAL_QUOTE}}]
     return script
 

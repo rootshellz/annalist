@@ -66,6 +66,7 @@ REPLIES = [
     {"purpose": "resolve", "contains": "for the prayer is meant for one patron alone", "reply": same(GREY)},
     {"purpose": "resolve", "contains": "Name: Tallow Gathering", "reply": same("Tallow Gathering")},
     {"purpose": "resolve", "contains": "Name: Wickbearer", "reply": same("Candlewright")},
+    {"purpose": "verdict", "reply": {"conclusion": "same"}},
     {"purpose": "resolve", "reply": {"same": False, "canonical_name": "", "reason": "Different."}},
     {"purpose": "reveal", "contains": "ENTRY A: Candlewright", "reply": {"chapter": 2, "quote": EQUATED}},
     {"purpose": "reveal", "reply": {"chapter": None, "quote": ""}},
@@ -183,6 +184,41 @@ class MergeRuleTest(unittest.TestCase):
         self.assertNotIn("Wickbearer", self.entities(2))
 
 
+TWO_RANKS = "The Wickbearer is an old rank and the Candlewright a modern one, so they are two separate ranks."
+CONTRADICTED = [
+    {"purpose": "resolve", "contains": "Name: Wickbearer", "reply": {**same("Candlewright"), "reason": TWO_RANKS}},
+    {"purpose": "verdict", "contains": TWO_RANKS, "reply": {"conclusion": "different"}},
+] + REPLIES
+
+
+class ContradictedVerdictTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.mill = Run(CHAPTERS, EXTRACTIONS, {"title": "Mill", "backend": {"name": "fake", "script": "script.json"}}, CONTRADICTED)
+        cls.proc = cls.mill.run("resolve", str(cls.mill.workdir), "--jobs", "1")
+        cls.pairs = {frozenset((d["a"], d["b"])): d
+                     for d in json.loads((cls.mill.workdir / "merges.json").read_text(encoding="utf-8"))["pairs"]}
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.mill.close()
+
+    def test_a_yes_whose_reason_says_the_two_differ_keeps_both_pages(self):
+        pair = self.pairs[frozenset(("Candlewright", "Wickbearer"))]
+        self.assertEqual((pair["same"], pair["canonical"], pair["reason"]), (False, "", TWO_RANKS))
+        entities = load_states(self.mill.workdir, until=3).entities
+        self.assertIn("Candlewright", entities)
+        self.assertIn("Wickbearer", entities)
+        self.assertIn(TWO_RANKS, self.proc.stderr)
+
+    def test_a_yes_whose_reason_agrees_still_merges(self):
+        self.assertTrue(self.pairs[frozenset((GREY, PALE))]["same"])
+
+    def test_only_a_yes_is_asked_about(self):
+        calls = [json.loads(line) for line in (self.mill.workdir / "calls.jsonl").read_text(encoding="utf-8").splitlines()]
+        self.assertEqual(sum(c["purpose"] == "verdict" for c in calls), 1 + sum(d["same"] for d in self.pairs.values()))
+
+
 FAKE_NAME = '"Tobias Quill. Call me Tobias." Hadrin had long thought of a fake name.'
 UNMASKED = '"I was never Ebon Marsh," Selene Thorn said. Ebon Marsh was only a false name she had worn at the docks.'
 
@@ -212,6 +248,7 @@ ALIAS_EXTRACTIONS = {
 ALIAS_REPLIES = [
     {"purpose": "resolve", "contains": "Name: Tobias Quill", "reply": same("Hadrin Voss")},
     {"purpose": "resolve", "contains": "Name: Ebon Marsh", "reply": same("Selene Thorn")},
+    {"purpose": "verdict", "reply": {"conclusion": "same"}},
     {"purpose": "resolve", "reply": {"same": False, "canonical_name": "", "reason": "Different."}},
     {"purpose": "reveal", "contains": "ENTRY A: Hadrin Voss", "reply": {"chapter": 1, "quote": FAKE_NAME}},
     {"purpose": "reveal", "contains": "ENTRY A: Ebon Marsh", "reply": {"chapter": 3, "quote": UNMASKED}},

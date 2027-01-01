@@ -4,7 +4,7 @@ from itertools import combinations, product
 from pathlib import Path
 
 from .discover import NAME
-from .files import read_json, state_paths, write_json
+from .files import log, read_json, state_paths, write_json
 from .llm import cached_llm, LLMError
 from .identify import entity_card, identify_pages, POSSESSION
 from .names import (content_words, FUNCTION_WORDS, is_stub, NameIndex, parse_aliases, name_key, name_pattern, name_stems, name_tokens,
@@ -459,6 +459,25 @@ CLAIMED = """
 One chapter's reader listed a name of one entry as another name of the other, which alone is weak evidence. A persona or false name that a character goes by is that character."""
 
 
+VERDICT_PROMPT = """Someone compared two entries in a wiki, "{a}" and "{b}", and explained whether they describe one and the same {type}:
+
+"{reason}"
+
+Which conclusion does this explanation reach? Go only by what it says, not by what you know. A difference it explains away, such as a spelling, a shorter name, a persona, or a later form of the same one, still means "same". Two that are only related, such as relatives, an owner and a belonging, or a part and its whole, are "different".
+
+Reply with one JSON object: {{"conclusion": "same" or "different"}}
+"""
+
+
+def explained_as_same(workdir, kb, a, b, reason):
+    """Whether the reason given for a merge argues for it. A judge can answer "same": true and then explain that the two differ."""
+    if not reason:
+        return True
+    reply = cached_llm(workdir, "verdict", VERDICT_PROMPT.format(a=a, b=b, type=shared_type(kb, a, b) or "person or thing", reason=reason),
+                       check=lambda r: None if r.get("conclusion") in ("same", "different") else '"conclusion" must be "same" or "different"')
+    return reply["conclusion"] == "same"
+
+
 POSSESSIVE_END = re.compile(r"['’]s$")
 
 
@@ -471,12 +490,16 @@ def decide_pair(workdir, kb, by_entity, attached, a, b, info):
     reply = cached_llm(workdir, "resolve", RESOLVE_PROMPT.format(
         type=shared or "person or thing", evidence=evidence, listing=listed,
         a=entity_card(kb, a, by_entity.get(a, []), b), b=entity_card(kb, b, by_entity.get(b, []), a)))
+    reason = str(reply.get("reason") or "").strip()
     same = reply.get("same") is True
+    if same and not explained_as_same(workdir, kb, a, b, reason):
+        log(workdir, f"  resolve: kept {a!r} and {b!r} apart, because the reason given for joining them says they differ: {reason}")
+        same = False
     choice = name_key(info["keep"]) if "keep" in info else name_key(reply.get("canonical_name") or "") if shared else ""
     canonical = min((a, b), key=lambda n: (kb.entities[n]["type"] in UNTYPED, bool(POSSESSIVE_END.search(n)), name_key(n) != choice,
                                            -len(by_entity.get(n, []))))
     decision = {"a": a, "b": b, "type": kb.entities[a]["type"], "rules": info["rules"], "same": same,
-                "canonical": canonical if same else "", "reason": str(reply.get("reason") or "").strip(), "source": "llm"}
+                "canonical": canonical if same else "", "reason": reason, "source": "llm"}
     if same:
         stated = info.get("stated")
         decision["revealed"] = ({"chapter": stated["chapter"], "quote": stated["text"], "basis": "quote"} if stated

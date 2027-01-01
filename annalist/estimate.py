@@ -44,6 +44,7 @@ RATES = {
     "reread": Rate(input_tokens=936.32, output_tokens=289.19, wall_s=3.7485),
     "reveal": Rate(input_tokens=60.0, output_tokens=5.0, wall_s=0.1),
     "resolve": Rate(input_tokens=266.53, output_tokens=24.89, wall_s=0.568),
+    "verdict": Rate(input_tokens=63.69, output_tokens=1.72, wall_s=0.090),
     "revival": Rate(input_tokens=843.25, output_tokens=75.01, wall_s=1.2935),
     "newtypes": Rate(input_tokens=60.0, output_tokens=2.0, wall_s=0.03),
     "retype": Rate(input_tokens=30.72, output_tokens=5.14, wall_s=0.0485),
