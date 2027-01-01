@@ -463,18 +463,19 @@ VERDICT_PROMPT = """Someone compared two entries in a wiki, "{a}" and "{b}", and
 
 "{reason}"
 
-Which conclusion does this explanation reach? Go only by what it says, not by what you know. A difference it explains away, such as a spelling, a shorter name, a persona, or a later form of the same one, still means "same". Two that are only related, such as relatives, an owner and a belonging, or a part and its whole, are "different".
+Which conclusion does this explanation reach? Go only by what it says, not by what you know. A difference it explains away, such as a spelling, a shorter name, a persona, or a later form of the same one, still means "same". Two that are only related, such as relatives, an owner and a belonging, or a part and its whole, are "different". Answer "mixed" when it says that something filed under one of the two entries belongs to somebody or something else, or should be split off, even if it calls the rest the same.
 
-Reply with one JSON object: {{"conclusion": "same" or "different"}}
+Reply with one JSON object: {{"conclusion": "same", "different" or "mixed"}}
 """
 
 
 def explained_as_same(workdir, kb, a, b, reason):
-    """Whether the reason given for a merge argues for it. A judge can answer "same": true and then explain that the two differ."""
+    """Whether the reason given for a merge argues for it. A judge can answer "same": true and then explain that the two differ,
+    or that one of them holds facts about somebody else."""
     if not reason:
         return True
     reply = cached_llm(workdir, "verdict", VERDICT_PROMPT.format(a=a, b=b, type=shared_type(kb, a, b) or "person or thing", reason=reason),
-                       check=lambda r: None if r.get("conclusion") in ("same", "different") else '"conclusion" must be "same" or "different"')
+                       check=lambda r: None if r.get("conclusion") in ("same", "different", "mixed") else '"conclusion" must be "same", "different" or "mixed"')
     return reply["conclusion"] == "same"
 
 
@@ -493,7 +494,7 @@ def decide_pair(workdir, kb, by_entity, attached, a, b, info):
     reason = str(reply.get("reason") or "").strip()
     same = reply.get("same") is True
     if same and not explained_as_same(workdir, kb, a, b, reason):
-        log(workdir, f"  resolve: kept {a!r} and {b!r} apart, because the reason given for joining them says they differ: {reason}")
+        log(workdir, f"  resolve: kept {a!r} and {b!r} apart, because the reason given for joining them does not say they are one: {reason}")
         same = False
     choice = name_key(info["keep"]) if "keep" in info else name_key(reply.get("canonical_name") or "") if shared else ""
     canonical = min((a, b), key=lambda n: (kb.entities[n]["type"] in UNTYPED, bool(POSSESSIVE_END.search(n)), name_key(n) != choice,

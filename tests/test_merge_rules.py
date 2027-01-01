@@ -211,6 +211,15 @@ class ContradictedVerdictTest(unittest.TestCase):
         self.assertIn("Wickbearer", entities)
         self.assertIn(TWO_RANKS, self.proc.stderr)
 
+    def test_a_yes_whose_reason_splits_an_entry_keeps_both_pages(self):
+        reason = "Both keep the mill lamps, but the first fact of one is about another club and should be split off."
+        script = [{"purpose": "resolve", "contains": "Name: Tallow Gathering", "reply": {**same("Tallow Gathering"), "reason": reason}},
+                  {"purpose": "verdict", "contains": reason, "reply": {"conclusion": "mixed"}}] + REPLIES
+        mill = Run(CHAPTERS, EXTRACTIONS, {"title": "Mill", "backend": {"name": "fake", "script": "script.json"}}, script)
+        self.addCleanup(mill.close)
+        mill.run("resolve", str(mill.workdir), "--jobs", "1")
+        self.assertIn("Tallow Gathering", load_states(mill.workdir, until=3).entities)
+
     def test_a_yes_whose_reason_agrees_still_merges(self):
         self.assertTrue(self.pairs[frozenset((GREY, PALE))]["same"])
 
