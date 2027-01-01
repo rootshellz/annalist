@@ -21,7 +21,7 @@ These five pull requests can be merged in any order.
 
 ## Ready, not offered yet
 
-`merge-verdicts` stands alone and can be offered at any time. It keeps two pages apart when the model says they are the same but its reason says they differ. It conflicts with none of the others.
+`merge-verdicts` stands alone and can be offered at any time. It keeps two pages apart when the model says they are the same but its reason says they differ, or that one of them holds facts about somebody else. It conflicts with none of the others.
 
 `shared-names` stands alone too. It keeps two people apart when all they share is a first name. It conflicts only with `save-race` (PR 6), in `coverage.json` of the `verify-read-pipeline` skill: take either side, then run `check.py --resync`.
 
