@@ -14,7 +14,7 @@ from .answers import cmd_answers
 from .backends import parse_settings
 from .book import load_book
 from .boundaries import detect_volumes
-from .epub import cmd_extract, extract_book
+from .epub import cmd_extract, extract_book, extract_for
 from .estimate import estimate
 from .export import cmd_export
 from .families import cmd_families
@@ -57,7 +57,7 @@ class Run:
 
     @cached_property
     def extraction(self):
-        return extract_book(self.epub, MIN_WORDS)
+        return extract_for(self.workdir, lambda whole: extract_book(self.epub, MIN_WORDS, whole), self.args.whole_epub)
 
     @property
     def chapters(self):
@@ -196,7 +196,7 @@ TYPED = ("types.json", "newtypes.json")
 
 STAGES = (
     Stage("extract", lambda run: cmd_extract(Namespace(epub=str(run.epub), workdir=str(run.workdir), min_words=MIN_WORDS,
-                                                       volumes=run.args.volumes)),
+                                                       volumes=run.args.volumes, whole_epub=run.args.whole_epub)),
           ("book.json#last_chapter",), outputs=lambda run: ["chapters.json", "source.json", "volumes.json"], code=("epub",)),
     Stage("book", run_book, purposes=("book", "ladder-spec"), done=book_done),
     Stage("read", lambda run: cmd_read(Namespace(workdir=str(run.workdir), start=1, end=run.last)),
@@ -287,7 +287,7 @@ def digest(run, stage):
     h = hashlib.sha256(json.dumps({"stage": stage.name, "to": run.last}).encode())
     if stage.name == "extract":
         h.update(hashlib.sha1(run.epub.read_bytes()).digest())
-        h.update(json.dumps([MIN_WORDS, run.args.volumes]).encode())
+        h.update(json.dumps([MIN_WORDS, run.args.volumes] + ["whole epub"] * run.args.whole_epub).encode())
     if stage.name == "export":
         book = read_json(run.workdir / "book.json", {})
         h.update(json.dumps({k: book.get(k) for k in DISPLAY_BOOK_KEYS}, sort_keys=True).encode())
@@ -449,6 +449,9 @@ def print_plan(run, settings, rows, per_chapter=False):
     if per_chapter:
         for c in chapters:
             print(f"  ch {c['index']:>4}  {c['words']:>7,}  {c['title']}")
+    if not (run.workdir / "chapters.json").exists() and run.extraction.left_out:
+        print("left out as no part of the story: " + "; ".join(f"{title} ({words:,} words)" for title, words, _ in run.extraction.left_out)
+              + "; --whole-epub keeps them")
     volumes = run.volumes
     print(f"volumes ({volumes['source']}): " + "; ".join(f"{v['name']} {v['from']}-{v['to']}" for v in volumes["volumes"]))
     if run.timeline_kind() is None:
