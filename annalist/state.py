@@ -8,7 +8,7 @@ from .book import added_types, ladder_types, type_moves
 from .corrections import (correct_pages, known_from, load_corrections, PAGES, PROOFREAD, PROOFREAD_FILE, QUESTIONS, separations,
                           settle_questions, with_proofread)
 from .files import read_json, read_jsonl, state_paths, write_json, write_jsonl
-from .names import function_word_name, LEADING_WORDS, name_key, name_pattern, names_of, parse_aliases, UNTYPED, written_summary
+from .names import function_word_name, LEADING_WORDS, name_key, name_pattern, names_of, namesakes, parse_aliases, UNTYPED, written_summary
 from .ranks import joined_ladders, stated_ladders
 from .template import INDIVIDUALS, type_parents, Types
 from .text import distinctive_words, QUOTE_CHARS
@@ -184,6 +184,13 @@ class Knowledge:
     def same_kind(self, a, b):
         return a in UNTYPED or b in UNTYPED or self.types.kin(a, b)
 
+    def namesake_seen_since(self, name, holder):
+        """Another entry a short name fits, seen after the one that holds the name."""
+        since = [k for k, e in self.entities.items() if e["last_chapter"] > self.entities[holder]["last_chapter"]
+                 and self.same_kind(e["type"], self.entities[holder]["type"]) and f" {name_key(name)} " in f" {name_key(k)} "
+                 and namesakes(k, holder, name)]
+        return max(since, key=lambda k: self.entities[k]["last_chapter"], default=None)
+
     def upsert_entity(self, entity, chapter, timeline="main", listed=frozenset()):
         name = str(entity.get("name") or "").strip()
         if function_word_name(name) or self.bare_rank(name):
@@ -199,8 +206,13 @@ class Knowledge:
             canonical = self.worded_group(name, etype)
         elif holder and canonical is None and not self.same_kind(self.entities[holder]["type"], etype):
             self.drop_alias(holder, name)
+        elif holder and canonical is None and (since := self.namesake_seen_since(name, holder)):
+            self.index[name_key(name)] = since
+        loose = {name_key(a["name"]) for a in entity.get("aliases") or [] if isinstance(a, dict) and a.get("name") and a.get("unique") is not True}
+        shared = {k for k in loose - {name_key(name)} if k in self.index and self.index[k] != canonical and f" {k} " in f" {name_key(name)} "
+                  and name_key(self.index[k]) != k and namesakes(name, self.index[k], k)}
         keys = [name_key(k) for k in [name] + aliases]
-        matches = [m for m in dict.fromkeys([canonical] + [self.index[k] for k in keys if k in self.index])
+        matches = [m for m in dict.fromkeys([canonical] + [self.index[k] for k in keys if k in self.index and k not in shared])
                    if m and self.same_kind(self.entities[m]["type"], etype)]
         named = canonical is not None
         canonical = canonical or (matches[0] if matches else None)
@@ -229,7 +241,7 @@ class Knowledge:
             holder = self.index.get(name_key(alias))
             if self.unaliased_on(canonical, alias) or (holder not in (None, canonical) and self.kept_apart(holder, canonical)):
                 continue
-            if holder in (None, canonical):
+            if holder in (None, canonical) or name_key(alias) in shared:
                 self.index[name_key(alias)] = canonical
             elif self.same_kind(self.entities[holder]["type"], record["type"]):
                 continue
