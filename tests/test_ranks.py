@@ -85,6 +85,7 @@ def circles_script():
                 {"purpose": "proofread", "contains": "Lampwright", "reply": PROOFREAD},
                 {"purpose": "resolve", "contains": "Candlebearer", "reply": {"same": True, "canonical_name": "Wickbearer",
                                                                            "reason": "One circle under its old and new name."}},
+                {"purpose": "verdict", "reply": {"conclusion": "same"}},
                 {"purpose": "reveal", "contains": "Candlebearer", "reply": {"chapter": 4, "quote": "Candlebearer, Wickbearer, they are about the same",
                                                                           "reason": "Hennet says the two names are the same circle."}},
                 {"purpose": "ladders", "reply": LADDERS}]

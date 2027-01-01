@@ -85,6 +85,7 @@ REPLIES = [
     {"purpose": "resolve", "contains": "Name: Odra's tin flute", "reply": same("Odra's tin flute")},
     {"purpose": "resolve", "contains": "Name: Grey mitten", "reply": same("Hollow Grip")},
     {"purpose": "resolve", "contains": "Name: Bone whistle", "reply": same("Night Reed")},
+    {"purpose": "verdict", "reply": {"conclusion": "same"}},
     {"purpose": "resolve", "reply": {"same": False, "canonical_name": "", "reason": "Different."}},
     {"purpose": "reveal", "contains": "ENTRY A: Grey mitten", "reply": {"chapter": 3, "quote": GRIP_QUOTE}},
     {"purpose": "reveal", "contains": "ENTRY A: Bone whistle", "reply": {"chapter": 3, "quote": FALSE_REED_QUOTE}},

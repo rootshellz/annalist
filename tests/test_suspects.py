@@ -67,6 +67,7 @@ REPLIES = [
         "basis": "implied", "same_individual": True, "chapter": 5, "quote": DOUBT_QUOTE, "reason": "Ilse suspects it."}},
     {"purpose": "suspect", "reply": {"basis": "none", "same_individual": False, "chapter": None, "quote": "", "reason": "No."}},
     {"purpose": "resolve", "contains": "descends into as a vessel", "reply": {"same": True, "canonical_name": "Corin Dale", "reason": "Named."}},
+    {"purpose": "verdict", "reply": {"conclusion": "same"}},
     {"purpose": "resolve", "reply": {"same": False, "canonical_name": "", "reason": "Different."}},
     {"purpose": "relate", "contains": "CHAPTER 7: The Daughter", "reply": {"relations": [
         {"source": "Grey-robed woman", "type": "daughter of", "target": "Corin Dale", "quote": DAUGHTER_QUOTE,
