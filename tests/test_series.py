@@ -1,10 +1,17 @@
+import contextlib
+import io
 import json
 import re
 import shutil
 import sys
+import tempfile
 import unittest
+from argparse import Namespace
 from pathlib import Path
 
+from annalist.epub import cmd_extract
+from annalist.series import start_from
+from tests import test_epub
 from tests.test_build import build_script, MiniBuild, MINI, plan_rows, ran, site_views
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "data"))
@@ -216,6 +223,42 @@ class SeriesRefusalTest(unittest.TestCase):
         proc = self.book.series(self.book.second, MINI, workdir=target, extra=("--from", str(self.book.workdir), "--yes"), check=False)
         self.refused(proc, "does not match")
         self.assertFalse(target.exists())
+
+
+class SeriesPagesTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.epubs = [self.root / "one.epub", self.root / "two.epub"]
+        for size, path in enumerate(self.epubs, 30):
+            text = [FILLER] * size
+            test_epub.write_epub(path, [("Copyright", ["Copyright", *text]), *((f"Chapter {n}", [f"Chapter {n}", *text]) for n in range(1, 4))])
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def extract(self, work, **options):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            cmd_extract(Namespace(workdir=str(work), min_words=300, **options))
+        return [c["title"] for c in json.loads((work / "chapters.json").read_text(encoding="utf-8"))], out.getvalue()
+
+    def test_every_book_leaves_out_the_pages_around_its_story(self):
+        titles, out = self.extract(self.root / "series", epubs=self.epubs)
+        self.assertEqual(titles, [f"Chapter {n}" for n in (1, 2, 3)] * 2)
+        self.assertEqual(out.count("Copyright"), 2)
+
+    def test_a_first_book_read_with_every_page_keeps_them_and_the_next_leaves_them_out(self):
+        source, target = self.root / "alone", self.root / "series"
+        self.extract(source, epub=str(self.epubs[0]), whole_epub=True)
+        (source / "state").mkdir()
+        for n in range(1, 5):
+            (source / "state" / f"{n:04d}.json").write_text("{}", encoding="utf-8")
+        with contextlib.redirect_stdout(io.StringIO()):
+            start_from(source, target, self.epubs)
+        titles, out = self.extract(target, epubs=self.epubs)
+        self.assertEqual(titles, ["Copyright", *(f"Chapter {n}" for n in (1, 2, 3)), *(f"Chapter {n}" for n in (1, 2, 3))])
+        self.assertEqual(out.count("Copyright"), 1)
 
 
 if __name__ == "__main__":
