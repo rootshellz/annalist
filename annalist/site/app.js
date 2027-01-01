@@ -41,7 +41,7 @@ const chSpan = (from, to, one = 'ch', many = one) => together(from, to) ? `${chN
 const chList = ns => ns.map((n, i) => !i ? chNo(n) : together(ns[i - 1], n) ? `, ${plainNo(n)}` : bookNo(ns[i - 1]) === bookNo(n) ? `, ${ownName(n)}` : `; ${chNo(n)}`).join('');
 const menuBooks = () => D.book.series?.books || D.books;
 const reached = i => D.book.series ? i < D.book.series.no : D.books[i].from <= S.n;
-const bookName = i => `Book ${i + 1}` + (reached(i) ? `: ${menuBooks()[i].title}` : '');
+const bookName = (i, how = '') => `Book ${i + 1}${how}` + (reached(i) ? `: ${menuBooks()[i].title}` : '');
 const scope = () => { const b = D.books[S.b - 1]; return b ? [b.from, b.to] : [1, D.book.max]; };
 const inScope = n => { const [lo, hi] = scope(); return Math.min(Math.max(lo, n), hi); };
 
@@ -2959,7 +2959,7 @@ function renderBooks() {
   box.hidden = !books.length;
   if (box.hidden) return;
   box.innerHTML = `<option value="">Full series</option><optgroup label="This book, earlier books read">${books.map((b, i) => `<option value="${i + 1}">${esc(bookName(i))}</option>`).join('')}</optgroup>`
-    + (alone.length ? `<optgroup label="This book alone">${alone.map(no => `<option value="alone:${no}">${esc(bookName(no - 1))}</option>`).join('')}</optgroup>` : '');
+    + (alone.length ? `<optgroup label="This book alone">${alone.map(no => `<option value="alone:${no}">${esc(bookName(no - 1, ' alone'))}</option>`).join('')}</optgroup>` : '');
   box.value = own ? `alone:${own.no}` : S.b;
 }
 function pickBook(choice) {

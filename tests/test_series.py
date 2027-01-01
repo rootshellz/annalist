@@ -297,8 +297,8 @@ class AloneTest(unittest.TestCase):
     def test_the_menu_offers_the_book_alone_and_hides_a_title_not_reached(self):
         got = self.views("site/data/wiki.json", "books@1", "books@6")
         offer = re.compile(r'<option value="alone:2">([^<]*)</option>')
-        self.assertEqual(offer.findall(got["books@1"]["html"]), ["Book 2"])
-        self.assertEqual(offer.findall(got["books@6"]["html"]), ["Book 2: The Blue Lamp Oath"])
+        self.assertEqual(offer.findall(got["books@1"]["html"]), ["Book 2 alone"])
+        self.assertEqual(offer.findall(got["books@6"]["html"]), ["Book 2 alone: The Blue Lamp Oath"])
         self.assertNotIn("alone:1", got["books@6"]["html"])
 
     def test_the_menu_of_a_series_without_such_a_book_offers_none(self):
