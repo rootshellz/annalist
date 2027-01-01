@@ -38,6 +38,8 @@ def build_options(p):
     p.add_argument("--to", type=int, help="read only chapters 1 to N")
     p.add_argument("--yes", action="store_true", help="run without asking after printing the estimate")
     p.add_argument("--dry-run", action="store_true", help="print chapter word counts and the plan with estimated cost and time, then stop")
+    p.add_argument("--whole-epub", action="store_true", help="read every page of the epub, also those left out as no part of the story: "
+                                                              "the publisher's and author's pages, and a sample of another book")
     p.add_argument("--jobs", type=int, default=6)
     p.add_argument("--budget", type=float, help="stop before the next stage once this build has spent this many dollars, counting the earlier invocations it resumes")
     p.add_argument("--strict", type=int, nargs="?", const=0, metavar="N",
@@ -88,6 +90,8 @@ def main():
     p.add_argument("workdir")
     p.add_argument("--min-words", type=int, default=300)
     p.add_argument("--volumes", help='chapter ranges of the volumes, such as "1-213,214-482"; default: detected from the epub')
+    p.add_argument("--whole-epub", action="store_true", help="read every page of the epub, also those left out as no part of the story: "
+                                                              "the publisher's and author's pages, and a sample of another book")
     p.set_defaults(func=cmd_extract)
 
     p = sub.add_parser("read")
