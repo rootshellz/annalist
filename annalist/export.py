@@ -25,6 +25,7 @@ from .titles import spelling_variant
 SITE = Path(__file__).resolve().parent / "site"
 THEMES = Path(__file__).resolve().parent / "themes"
 QUOTE_KEYS = {"quote", "quotes", "resolve_quote"}
+ALONE = "alone"
 def entity_id(name):
     return hashlib.sha1(name.encode()).hexdigest()[:8]
 
@@ -318,7 +319,19 @@ def build(workdir, theme):
     }
 
 
-def write_site(workdir, outdir, data, public):
+def books_alone(workdir, data, public):
+    """The site data of each later book that a run of its own covers, by the book's number, told where it stands in the series."""
+    books = data["book"].get("books", [])
+    wikis = {no: wiki for no in range(2, len(books) + 1) if (wiki := read_json(workdir / ALONE / f"{no:04d}.json", None))}
+    for no, wiki in wikis.items():
+        if public and not wiki["book"].get("public_domain"):
+            wiki = wikis[no] = strip_quotes(wiki)
+        wiki["book"].update(text=not public, theme=wiki["book"].get("theme") or data["book"]["theme"],
+                            series={"no": no, "books": books, "alone": list(wikis)})
+    return wikis
+
+
+def write_site(workdir, outdir, data, public, before=0):
     shutil.copytree(SITE, outdir)
     (outdir / "data").mkdir()
     (outdir / "data" / "wiki.json").write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
@@ -326,9 +339,9 @@ def write_site(workdir, outdir, data, public):
     if not public:
         (outdir / "text").mkdir()
         for c in data["chapters"]:
-            src = workdir / "chapters" / f"{c['n']:04d}.txt"
+            src = workdir / "chapters" / f"{c['n'] + before:04d}.txt"
             if src.exists():
-                shutil.copy(src, outdir / "text" / src.name)
+                shutil.copy(src, outdir / "text" / f"{c['n']:04d}.txt")
 
 
 def cmd_export(args):
@@ -344,11 +357,17 @@ def cmd_export(args):
         data["book"]["review_tools"] = True
         data["checks"] = site_checks(workdir, data["entities"], data["facts"], data["book"]["max"])
 
+    alone = books_alone(workdir, data, args.public)
+    if alone:
+        data["book"]["alone"] = list(alone)
+
     if outdir.exists() and any(outdir.iterdir()) and not (outdir / "data" / "wiki.json").exists():
         sys.exit(f"{outdir} is not empty and is not a previous export; refusing to replace it")
     staged = outdir.with_name(f"{outdir.name}.new-{os.getpid()}")
     try:
         write_site(workdir, staged, data, args.public)
+        for no, wiki in alone.items():
+            write_site(workdir, staged / ALONE / str(no), wiki, args.public, before=data["book"]["books"][no - 1]["from"] - 1)
     except BaseException:
         shutil.rmtree(staged, ignore_errors=True)
         raise

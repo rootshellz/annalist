@@ -12,7 +12,7 @@ from pathlib import Path
 from annalist.epub import cmd_extract
 from annalist.series import start_from
 from tests import test_epub
-from tests.test_build import build_script, MiniBuild, MINI, plan_rows, ran, site_views
+from tests.test_build import BOOK_REPLY, build_script, MiniBuild, MINI, plan_rows, ran, site_views
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "data"))
 from build_ladder import write_epub
@@ -34,12 +34,12 @@ def empty_extraction(synopsis, **rows):
     return {"synopsis": synopsis, "entities": [], "facts": [], "relations": [], "questions_raised": [], "questions_resolved": [], **rows}
 
 
-def series_script():
+def series_script(first=6):
     script = build_script()
-    read = {6: empty_extraction("Ines brings the ledger back.", facts=[
+    read = {first: empty_extraction("Ines brings the ledger back.", facts=[
                 {"entity": "Ines Varro", "claim": "Ines carried the mended ledger up the abbey stair.", "quotes": [ARRIVAL],
                  "asserted_by": "narrator", "status": "stated"}]),
-            7: empty_extraction("Marek brings news of the northern lamp.",
+            first + 1: empty_extraction("Marek brings news of the northern lamp.",
                                 entities=[{"name": "Marek Dorn", "type": "character", "aliases": [], "summary": "A messenger from the north."}],
                                 facts=[{"entity": "Marek Dorn", "claim": "Marek told Ines about the northern lamp.", "quotes": [LOSS],
                                         "asserted_by": "narrator", "status": "stated"}])}
@@ -47,7 +47,7 @@ def series_script():
         script["replies"][:0] = [{"purpose": "extract", "chapter": n, "reply": extraction},
                                  {"purpose": "timelines", "chapter": n, "reply": {"new": [], "erased": [], "labels": {"E1": "main", "F1": "main"}}},
                                  {"purpose": "support", "chapter": n, "reply": {"verdicts": [{"id": "F1", "verdict": "supported"}]}}]
-    script["replies"][:0] = [{"purpose": "arcs", "contains": "chapters 6 to 7", "reply": {"arcs": [{"name": "Later", "start": 6}]}}]
+    script["replies"][:0] = [{"purpose": "arcs", "contains": f"chapters {first} to {first + 1}", "reply": {"arcs": [{"name": "Later", "start": first}]}}]
     return script
 
 
@@ -212,6 +212,124 @@ class SeriesTest(unittest.TestCase):
         path.write_text(json.dumps(self.alone), encoding="utf-8")
         out = site_views(path, "books@5")
         self.assertTrue(out["books@5"]["hidden"])
+
+
+class AloneTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.book = SeriesBuild()
+        cls.own = cls.book.root / "own"
+        cls.own.mkdir()
+        script = series_script(first=1)
+        script["replies"].insert(0, {"purpose": "book", "reply": {**BOOK_REPLY, "timeline_kind": "linear", "timeline_note": ""}})
+        (cls.own / "script.json").write_text(json.dumps(script), encoding="utf-8")
+        shutil.copy(cls.book.workdir / "book.json", cls.own)
+        cls.unbuilt = cls.book.series(MINI, cls.book.second, extra=("--yes", "--alone", str(cls.own)), check=False)
+        cls.book.run_annalist("build", str(cls.book.second), str(cls.own), "--yes")
+        cls.before = cls.files(cls.own)
+        cls.book.series(MINI, cls.book.second)
+        cls.plain = cls.book.json("site/data/wiki.json")
+        cls.dry = cls.book.series(MINI, cls.book.second, extra=("--dry-run", "--alone", str(cls.own)))
+        cls.dry_left = (cls.book.workdir / "alone").exists()
+        cls.added = cls.book.series(MINI, cls.book.second, extra=("--yes", "--alone", str(cls.own)))
+        cls.again = cls.book.series(MINI, cls.book.second)
+        cls.site = cls.book.workdir / "site"
+        cls.wiki = cls.book.json("site/data/wiki.json")
+        cls.page = cls.book.json("site/alone/2/data/wiki.json")
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.book.close()
+
+    @staticmethod
+    def files(folder):
+        return {str(p.relative_to(folder)): p.read_bytes() for p in folder.rglob("*") if p.is_file()}
+
+    def views(self, name, *views):
+        return site_views(self.book.workdir / name, *views)
+
+    def test_the_page_of_one_book_holds_only_what_that_book_says(self):
+        own = json.loads((self.own / "site" / "data" / "wiki.json").read_text(encoding="utf-8"))
+        for part in ("chapters", "entities", "facts", "relations", "questions", "volumes"):
+            self.assertEqual(self.page[part], own[part], part)
+        self.assertEqual(self.page["book"]["title"], "The Blue Lamp Oath")
+        self.assertEqual(self.page["book"]["max"], 2)
+        self.assertIn(6, {f["chapter"] for f in self.wiki["facts"]})
+
+    def test_only_the_export_runs_again_and_the_series_pages_stay_the_same(self):
+        self.assertEqual(ran(self.added.stdout), ["export"])
+        self.assertEqual(ran(self.again.stdout), [])
+        self.assertEqual({k: v for k, v in self.wiki["book"].items() if k != "alone"}, self.plain["book"])
+        self.assertEqual({k: v for k, v in self.wiki.items() if k != "book"}, {k: v for k, v in self.plain.items() if k != "book"})
+
+    def test_a_dry_run_names_the_book_and_copies_nothing(self):
+        self.assertIn("book 2", self.dry.stdout)
+        self.assertFalse(self.dry_left)
+
+    def test_the_run_it_comes_from_is_left_alone(self):
+        self.assertEqual(self.files(self.own), self.before)
+
+    def test_its_chapters_open_under_their_own_numbers(self):
+        texts = self.site / "alone" / "2" / "text"
+        self.assertEqual(sorted(p.name for p in texts.iterdir()), ["0001.txt", "0002.txt"])
+        self.assertIn(ARRIVAL, (texts / "0001.txt").read_text(encoding="utf-8"))
+
+    def test_the_menu_offers_the_book_alone_and_hides_a_title_not_reached(self):
+        got = self.views("site/data/wiki.json", "books@1", "books@6")
+        offer = re.compile(r'<option value="alone:2">([^<]*)</option>')
+        self.assertEqual(offer.findall(got["books@1"]["html"]), ["Book 2"])
+        self.assertEqual(offer.findall(got["books@6"]["html"]), ["Book 2: The Blue Lamp Oath"])
+        self.assertNotIn("alone:1", got["books@6"]["html"])
+
+    def test_the_menu_of_a_series_without_such_a_book_offers_none(self):
+        path = self.book.root / "plain.json"
+        path.write_text(json.dumps(self.plain), encoding="utf-8")
+        self.assertNotIn("alone", site_views(path, "books@6")["books@6"]["html"])
+
+    def test_the_page_of_one_book_has_plain_chapter_numbers_and_the_same_menu(self):
+        got = self.views("site/alone/2/data/wiki.json", "books@2")["books@2"]
+        self.assertEqual((got["label"], got["max"], got["hidden"], got["value"]), (2, 2, False, "alone:2"))
+        self.assertIn("The Salt Ledger", got["html"])
+
+    def test_a_later_books_title_stays_hidden_on_the_page_of_one_book(self):
+        page = json.loads(json.dumps(self.page))
+        page["book"]["series"]["books"].append({"title": "The Third Title", "from": 8, "to": 9})
+        path = self.book.root / "three.json"
+        path.write_text(json.dumps(page), encoding="utf-8")
+        html = site_views(path, "books@2")["books@2"]["html"]
+        self.assertIn(">Book 3<", html)
+        self.assertNotIn("The Third Title", html)
+
+    def test_choosing_keeps_the_readers_place(self):
+        got = self.views("site/data/wiki.json", "pick:alone:2@7", "pick:alone:2@3", "pick:2@3")
+        self.assertEqual(got["pick:alone:2@7"], "alone/2/index.html#n=2")
+        self.assertEqual(got["pick:alone:2@3"], "alone/2/index.html")
+        self.assertIsNone(got["pick:2@3"])
+        back = self.views("site/alone/2/data/wiki.json", "pick:@2", "pick:2@1", "pick:1@2")
+        self.assertEqual(back, {"pick:@2": "../../index.html#n=7", "pick:2@1": "../../index.html#n=6&b=2", "pick:1@2": "../../index.html#n=5&b=1"})
+
+    def test_a_public_export_drops_the_quotes_and_the_text_of_the_book_alone(self):
+        out = self.book.root / "public"
+        self.book.run_annalist("export", str(self.book.workdir), str(out), "--public")
+        page = json.loads((out / "alone" / "2" / "data" / "wiki.json").read_text(encoding="utf-8"))
+        self.assertFalse(page["book"]["text"])
+        self.assertFalse((out / "alone" / "2" / "text").exists())
+        self.assertTrue(any("quotes" in f for f in self.page["facts"]))
+        self.assertFalse(any("quotes" in f for f in page["facts"]))
+
+    def test_a_run_that_cannot_stand_alone_is_refused(self):
+        self.assertNotEqual(self.unbuilt.returncode, 0)
+        self.assertIn("no built site", self.unbuilt.stderr)
+        first = self.book.root / "first"
+        shutil.copytree(self.own, first)
+        shutil.copy(self.book.workdir / "chapters.json", first)
+        proc = self.book.series(MINI, self.book.second, extra=("--yes", "--alone", str(first)), check=False)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("none of the books", proc.stderr)
+        (first / "chapters.json").write_text(json.dumps(self.book.json("chapters.json")[:5]), encoding="utf-8")
+        proc = self.book.series(MINI, self.book.second, extra=("--yes", "--alone", str(first)), check=False)
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("first book", proc.stderr)
 
 
 class SeriesRefusalTest(unittest.TestCase):

@@ -16,7 +16,7 @@ from .book import load_book
 from .boundaries import detect_volumes, volume_ids
 from .epub import BOOKS_FILE, cmd_extract, extract_book, extract_for, extract_series
 from .estimate import estimate
-from .export import cmd_export
+from .export import ALONE, cmd_export
 from .families import cmd_families
 from .files import read_json, run_lock, write_json
 from .ladders import cmd_ladders, generate_ladder, ladder_needed
@@ -278,7 +278,7 @@ STAGES = (
           code=("render",)),
     Stage("export", lambda run: cmd_export(Namespace(workdir=str(run.workdir), outdir=str(run.workdir / "site"), public=False, theme=None)),
           STATE + ("chapters.json", *TYPED, "merges.json", "discover.json", "relate.json", "link.json", "vet.json", "leads.json", "sweep.json", "tiers.json", "profiles.json", "answers.json",
-                   "ending.json", "volumes", ARCS_FILE, "ladders.json", "families.json", "corrections.json", "proofread.json", BOOKS_FILE),
+                   "ending.json", "volumes", ARCS_FILE, "ladders.json", "families.json", "corrections.json", "proofread.json", BOOKS_FILE, ALONE),
           lambda run: ["site/data/wiki.json"], code=("export", "site", "themes")),
     Stage("review", lambda run: cmd_review(Namespace(workdir=str(run.workdir))),
           STATE + (*TYPED, "merges.json", "discover.json", "relate.json", "link.json", "vet.json", "profiles.json", "ladders.json"),
