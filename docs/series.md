@@ -13,7 +13,6 @@ The site numbers chapters within their book, as in "Book 2, ch 5", also where a 
 
 - **Full series** runs over every chapter of every book.
 - **One book** keeps the slider inside that book and takes the books before it as read, so choosing a book you have not reached moves you to its first chapter and shows everything before it.
-
 - **This book alone** shows a later book as if the books before it did not exist, for a reader who starts there. It appears once you give the series a run built from that book alone (see below). Its pages stand at an address of their own, such as `alone/2/`, and the menu there leads back to the series at the same chapter, which shows the earlier books again.
 
 The pages are the same in the first two. The choice stays in the address as `b=2`, while `n` and the file names under `site/text/` keep the run-on number. The Markdown wiki and `review.md` still use the run-on numbers everywhere.
