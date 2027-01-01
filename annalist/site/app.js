@@ -39,7 +39,9 @@ const chCap = (n, word) => cap(chNo(n, word));
 const together = (a, b) => bookNo(a) === bookNo(b) && plainNo(a) != null && plainNo(b) != null;
 const chSpan = (from, to, one = 'ch', many = one) => together(from, to) ? `${chNo(from, many)} to ${plainNo(to)}` : `${chNo(from, one)} to ${bookNo(from) === bookNo(to) ? ownName(to, one) : chNo(to, one)}`;
 const chList = ns => ns.map((n, i) => !i ? chNo(n) : together(ns[i - 1], n) ? `, ${plainNo(n)}` : bookNo(ns[i - 1]) === bookNo(n) ? `, ${ownName(n)}` : `; ${chNo(n)}`).join('');
-const bookName = i => `Book ${i + 1}` + (D.books[i].from <= S.n ? `: ${D.books[i].title}` : '');
+const menuBooks = () => D.book.series?.books || D.books;
+const reached = i => D.book.series ? i < D.book.series.no : D.books[i].from <= S.n;
+const bookName = (i, how = '') => `Book ${i + 1}${how}` + (reached(i) ? `: ${menuBooks()[i].title}` : '');
 const scope = () => { const b = D.books[S.b - 1]; return b ? [b.from, b.to] : [1, D.book.max]; };
 const inScope = n => { const [lo, hi] = scope(); return Math.min(Math.max(lo, n), hi); };
 
@@ -2953,10 +2955,20 @@ function renderPlaces(m) {
 
 function renderBooks() {
   const box = $('book');
-  box.hidden = !D.books.length;
+  const own = D.book.series, books = menuBooks(), alone = own?.alone || D.book.alone || [];
+  box.hidden = !books.length;
   if (box.hidden) return;
-  box.innerHTML = `<option value="">Full series</option><optgroup label="This book, earlier books read">${D.books.map((b, i) => `<option value="${i + 1}">${esc(bookName(i))}</option>`).join('')}</optgroup>`;
-  box.value = S.b;
+  box.innerHTML = `<option value="">Full series</option><optgroup label="This book, earlier books read">${books.map((b, i) => `<option value="${i + 1}">${esc(bookName(i))}</option>`).join('')}</optgroup>`
+    + (alone.length ? `<optgroup label="This book alone">${alone.map(no => `<option value="alone:${no}">${esc(bookName(no - 1, ' alone'))}</option>`).join('')}</optgroup>` : '');
+  box.value = own ? `alone:${own.no}` : S.b;
+}
+function pickBook(choice) {
+  const own = D.book.series, books = menuBooks(), alone = choice.startsWith('alone:'), b = books[choice.replace('alone:', '') - 1];
+  if (!own && !alone) { S.b = choice; return setN(S.n); }
+  const n = own ? books[own.no - 1].from - 1 + S.n : S.n, top = own ? '../../' : '';
+  renderBooks();
+  if (alone) location.href = `${top}alone/${choice.slice(6)}/index.html` + (b.from <= n && n <= b.to ? `#n=${n - b.from + 1}` : '');
+  else location.href = `${top}index.html#n=${Math.min(Math.max(b ? b.from : 1, n), (b || books.at(-1)).to)}` + (b ? `&b=${choice}` : '');
 }
 
 function render() {
@@ -3184,7 +3196,7 @@ function wire() {
     if (!store.get('wiki-theme')) document.documentElement.dataset.theme = ev.matches ? 'dark' : 'light';
   });
   $('n').addEventListener('input', ev => setN(+ev.target.value));
-  $('book').addEventListener('change', ev => { S.b = ev.target.value; setN(S.n); });
+  $('book').addEventListener('change', ev => pickBook(ev.target.value));
   $('q').addEventListener('input', search);
   $('q').addEventListener('keydown', ev => {
     if (ev.key === 'Enter') $('results').querySelector('[data-res]')?.click();

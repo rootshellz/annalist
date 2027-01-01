@@ -65,6 +65,8 @@ def main():
     p.add_argument("workdir")
     p.add_argument("epubs", nargs="+", metavar="epub")
     p.add_argument("--from", dest="source", metavar="RUN", help="start from the read of a run built from the first epub, which is copied and left as it is")
+    p.add_argument("--alone", action="append", metavar="RUN", help="let the site also show a later book without the books before it, from the site of a run "
+                                                                  "built from that book alone, which is copied and left as it is; repeat it for more books")
     p.add_argument("--title", help="title of the series, written to book.json when it has none")
     build_options(p)
     p.set_defaults(func=cmd_series)

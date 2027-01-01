@@ -3,8 +3,9 @@ import shutil
 import sys
 from pathlib import Path
 
-from .build import cmd_build, MIN_WORDS
+from .build import cmd_build, MIN_WORDS, Run
 from .epub import chapter_shape, extract_series
+from .export import ALONE
 from .files import read_json, state_paths, write_json
 
 
@@ -36,6 +37,30 @@ def start_from(source, workdir, epubs):
     print(f"annalist series: copied the read of {source} to {workdir}")
 
 
+def alone_copy(source, books, chapters):
+    """Which book of the series a run built from that book alone holds, and the data of its site without what only its own folder can serve."""
+    wiki, held = read_json(source / "site" / "data" / "wiki.json", None), read_json(source / "chapters.json", [])
+    if not wiki or not held:
+        sys.exit(f"annalist series: {source} holds no built site; build that book alone first")
+    words = [c["words"] for c in chapters]
+    no = next((k for k, b in enumerate(books, 1) if words[b["from"] - 1:b["to"]] == [c["words"] for c in held]), None)
+    if no is None:
+        sys.exit(f"annalist series: the chapters of {source} are those of none of the books of this series")
+    if no == 1:
+        sys.exit(f"annalist series: {source} is the first book, which has no earlier books to leave out")
+    book = {k: v for k, v in wiki["book"].items() if k != "review_tools"}
+    return no, {**{k: v for k, v in wiki.items() if k != "checks"}, "book": book}
+
+
+def add_alone(args, workdir, sources):
+    run = Run(args)
+    copies = [(source, *alone_copy(source, run.extraction.books, run.extraction.chapters)) for source in sources]
+    for source, no, wiki in copies:
+        if not args.dry_run:
+            write_json(workdir / ALONE / f"{no:04d}.json", wiki)
+        print(f"annalist series: the page of book {no} alone comes from {source}")
+
+
 def cmd_series(args):
     workdir = Path(args.workdir).resolve()
     epubs = [Path(p).resolve() for p in args.epubs]
@@ -49,4 +74,6 @@ def cmd_series(args):
     elif source:
         start_from(source, workdir, epubs)
     args.epub, args.volumes = str(epubs[0]), None
+    if args.alone:
+        add_alone(args, workdir, [Path(p).resolve() for p in args.alone])
     cmd_build(args)
