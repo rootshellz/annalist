@@ -13,6 +13,7 @@ from pathlib import Path
 from .boundaries import detect_volumes
 from .files import last_chapter, read_json, state_paths, write_atomic, write_json
 from .names import name_key
+from .story import Page, outside_story
 
 
 OPF_NS = {"opf": "http://www.idpf.org/2007/opf"}
@@ -335,9 +336,11 @@ class Extraction:
     skipped: list
     books: tuple = ()
     volumes: tuple = ()
+    left_out: tuple = ()
 
 
-def extract_book(epub, min_words=300):
+def extract_book(epub, min_words=300, whole=False):
+    """The epub's chapters. Without whole, the pages around the story stay out: the publisher's and author's pages, and a sample of another book."""
     with zipfile.ZipFile(epub) as zf:
         package = read_package(zf)
         labels = toc_labels(package.toc)
@@ -348,30 +351,30 @@ def extract_book(epub, min_words=300):
     kept = iter(kept)
     docs = split_documents([(href, title, [(a, next(kept)) for a, _ in segments]) for href, title, segments in docs],
                            labels, min_words)
-    chapters, texts, skipped, last, named = [], [], [], [], []
-    for href, title, paragraphs in docs:
-        words = sum(len(p.split()) for p in paragraphs)
-        if not is_chapter(paragraphs, min_words):
-            skipped.append((href, words))
-            continue
-        index = len(chapters) + 1
-        texts.append("\n\n".join(paragraphs) + "\n")
-        chapters.append({"index": index, "title": title, "words": words, "href": href})
-        named.append((href, title, paragraphs))
-        last = paragraphs
-    for chapter, title in zip(chapters, chapter_titles(named, *contents_titles(package.toc))):
-        chapter["title"] = title
+    sized = [(href, title, paragraphs, sum(len(p.split()) for p in paragraphs)) for href, title, paragraphs in docs]
+    kept = [k for k, (_, _, paragraphs, _) in enumerate(sized) if is_chapter(paragraphs, min_words)]
+    leaves, parts = contents_titles(package.toc)
+    titles = dict(zip(kept, chapter_titles([sized[k][:3] for k in kept], leaves, parts)))
+    pages = [Page((title if "#" in href else leaves.get(href) or parts.get(href) or "", titles.get(k, "")),
+                  paragraphs[0] if paragraphs else "", words, k in titles) for k, (href, title, paragraphs, words) in enumerate(sized)]
+    outside = {} if whole else outside_story(pages)
+    story = [k for k in kept if k not in outside]
+    chapters = [{"index": n, "title": titles[k], "words": sized[k][3], "href": sized[k][0]} for n, k in enumerate(story, 1)]
+    texts = ["\n\n".join(sized[k][2]) + "\n" for k in story]
     ending = "the Project Gutenberg end marker" if gutenberg_end else story_end(
-        [c["title"] for c in chapters], "\n\n".join(last))
+        [c["title"] for c in chapters], "\n\n".join(sized[story[-1]][2]) if story else "")
     return Extraction(title=package.title or Path(epub).stem, docs=docs, chapters=chapters, texts=texts,
-                      source={"complete": bool(ending), "complete_evidence": ending}, toc=package.toc, skipped=skipped)
+                      source={"complete": bool(ending), "complete_evidence": ending}, toc=package.toc,
+                      skipped=[(href, words) for k, (href, _, _, words) in enumerate(sized) if k not in titles],
+                      left_out=tuple((titles[k], sized[k][3], outside[k]) for k in kept if k in outside))
 
 
-def extract_series(epubs, min_words=300, title=None):
-    """The epubs of a series in reading order as one book: chapter numbers run on, and each book keeps the volumes it has alone."""
-    books, volumes, chapters, texts, skipped, docs = [], [], [], [], [], []
+def extract_series(epubs, min_words=300, title=None, whole=0):
+    """The epubs of a series in reading order as one book: chapter numbers run on, and each book keeps the volumes it has alone.
+    The first books, as many as whole says, keep every page of their epubs."""
+    books, volumes, chapters, texts, skipped, left_out, docs = [], [], [], [], [], [], []
     for k, epub in enumerate(epubs, 1):
-        one = extract_book(epub, min_words)
+        one = extract_book(epub, min_words, k <= whole)
         if not one.chapters:
             sys.exit(f"{epub} has no chapters")
         start = len(chapters)
@@ -382,23 +385,44 @@ def extract_series(epubs, min_words=300, title=None):
         texts += one.texts
         docs += one.docs
         skipped += [(f"{k}:{href}", words) for href, words in one.skipped]
+        left_out += [(f"{one.title}: {title}", words, why) for title, words, why in one.left_out]
     return Extraction(title=title or books[0]["title"] + (" series" if len(books) > 1 else ""), docs=docs, chapters=chapters, texts=texts,
-                      source={"complete": False, "complete_evidence": ""}, toc=(), skipped=skipped, books=tuple(books), volumes=tuple(volumes))
+                      source={"complete": False, "complete_evidence": ""}, toc=(), skipped=skipped, books=tuple(books), volumes=tuple(volumes),
+                      left_out=tuple(left_out))
 
 
 def chapter_shape(chapters):
     return [(c["index"], c["words"]) for c in chapters]
 
 
+def fits_read(workdir, book):
+    """Whether the chapters already read in this run are the same ones in the book."""
+    previous = read_json(Path(workdir) / "chapters.json", None)
+    read = {int(f.stem) for f in state_paths(workdir)}
+    return previous is None or not read or chapter_shape(c for c in previous if c["index"] in read) == chapter_shape(c for c in book.chapters if c["index"] in read)
+
+
+def extract_for(workdir, extract, books=1, whole=False):
+    """extract(k), which takes the first k of the books whole, for this run. Books read with every page of their epubs go on
+    with every page, so no read is ever paid for again, and the books after them leave out what is no part of the story."""
+    if whole:
+        return extract(books)
+    story = extract(0)
+    if not story.left_out or fits_read(workdir, story):
+        return story
+    return next((book for k in range(1, books + 1) if fits_read(workdir, book := extract(k))), story)
+
+
 def cmd_extract(args):
     workdir = Path(args.workdir)
     epubs = getattr(args, "epubs", None)
-    book = extract_series(epubs, args.min_words) if epubs else extract_book(args.epub, args.min_words)
+    book = extract_for(workdir, lambda whole: extract_series(epubs, args.min_words, whole=whole) if epubs else extract_book(args.epub, args.min_words, whole),
+                       len(epubs or [args.epub]), getattr(args, "whole_epub", False))
     for href, words in book.skipped:
         print(f"skip {href} ({words} words)")
-    previous = read_json(workdir / "chapters.json", None)
-    read = {int(f.stem) for f in state_paths(workdir)}
-    if previous is not None and read and chapter_shape(c for c in previous if c["index"] in read) != chapter_shape(c for c in book.chapters if c["index"] in read):
+    for title, words, why in book.left_out:
+        print(f"leave out {title!r} ({words} words): {why}")
+    if not fits_read(workdir, book):
         sys.exit(f"{', '.join(map(str, epubs or [args.epub]))} extracts to different chapters than {workdir / 'chapters.json'}, which the read state was built "
                  "from; use a new workdir for this epub")
     volumes = {"source": "series", "volumes": list(book.volumes)} if epubs else detect_volumes(book, getattr(args, "volumes", None))
