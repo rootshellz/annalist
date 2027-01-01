@@ -21,7 +21,9 @@ These five pull requests can be merged in any order.
 
 ## Ready, not offered yet
 
-In the order to offer them. Each branch holds the ones it is built on, so its pull request shows only its own commits once those are merged upstream.
+`merge-verdicts` stands alone and can be offered at any time. It keeps two pages apart when the model says they are the same but its reason says they differ. It conflicts with none of the others.
+
+The rest, in the order to offer them. Each branch holds the ones it is built on, so its pull request shows only its own commits once those are merged upstream.
 
 | Order | Branch | What it does | Offer it when |
 |---|---|---|---|
