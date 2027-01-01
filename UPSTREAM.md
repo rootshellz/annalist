@@ -20,7 +20,9 @@ These four pull requests can be merged in any order.
 
 ## Ready, not offered yet
 
-In the order to offer them. Each branch holds the ones it is built on, so its pull request shows only its own commits once those are merged upstream.
+`save-race` stands alone and can be offered at any time. It lets two threads save the same file at once, which could stop a build. It conflicts with none of the others.
+
+The rest, in the order to offer them. Each branch holds the ones it is built on, so its pull request shows only its own commits once those are merged upstream.
 
 | Order | Branch | What it does | Offer it when |
 |---|---|---|---|
@@ -42,7 +44,7 @@ All are already solved in the fork's `master`. Take the solution from there.
 
 ## Not built yet
 
-- `write_atomic` in `annalist/files.py` uses one temporary name per file, so two threads that save the same cached reply at once can stop a build. Small, useful on its own, and can start from `upstream/master`. Run the `verify-read-pipeline` skill before changing it.
+Nothing small is waiting. Larger plans are not listed here until they are built.
 
 ## Done
 
