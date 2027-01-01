@@ -1,6 +1,8 @@
 # Working in this fork
 
-This is a fork of [gravewhisper/annalist](https://github.com/gravewhisper/annalist). It carries changes of its own and offers them upstream as pull requests. This file and the pointer to it in `AGENTS.md` belong to the fork only: keep them out of upstream pull requests.
+This is a fork of [gravewhisper/annalist](https://github.com/gravewhisper/annalist). It carries changes of its own and offers them upstream as pull requests. This file, `UPSTREAM.md`, and the pointer to them in `AGENTS.md` belong to the fork only: keep them out of upstream pull requests.
+
+`UPSTREAM.md` tracks what has been offered upstream, what is ready to offer next, and what waits for what. Read it before work that touches upstream, and update it whenever that changes.
 
 ## Remotes
 

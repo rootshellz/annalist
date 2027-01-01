@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Annalist turns an epub novel into a spoiler-safe wiki: an LLM reads the book chapter by chapter, every fact is dated to the chapter that first shows it and backed by a quote checked against that chapter, and a static site hides everything past the reader's chapter slider. Python 3.10+, standard library only (no third-party dependencies). Node is used only by tests that render the site.
 
-This repository is a fork. Read `FORK.md` before creating a branch, pushing, or opening a pull request: `origin` is the fork, `upstream` is the original and is fetch-only. Run commands with `uv run`, and never commit `uv.lock`.
+This repository is a fork. Read `FORK.md` before creating a branch, pushing, or opening a pull request: `origin` is the fork, `upstream` is the original and is fetch-only. `UPSTREAM.md` tracks what is offered upstream and what to offer next: keep it up to date. Run commands with `uv run`, and never commit `uv.lock`.
 
 ## Commands
 
