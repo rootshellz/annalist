@@ -35,7 +35,7 @@ def built_run(workdir, jobs):
         last = 0
         while (workdir / "state" / f"{last + 1:04d}.json").exists():
             last += 1
-    return Run(Namespace(workdir=str(workdir), epub=None, to=last, volumes=None, jobs=jobs, budget=None, backend=None, model=None, option=None))
+    return Run(Namespace(workdir=str(workdir), epub=None, to=last, volumes=None, whole_epub=False, jobs=jobs, budget=None, backend=None, model=None, option=None))
 
 
 def ran(run, stage):

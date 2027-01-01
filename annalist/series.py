@@ -16,7 +16,7 @@ def start_from(source, workdir, epubs):
     if not state_paths(source):
         sys.exit(f"annalist series: {source} holds no read chapters")
     held = read_json(source / "chapters.json", [])
-    if chapter_shape(held) != chapter_shape(extract_series(epubs, MIN_WORDS).chapters[:len(held)]):
+    if not any(chapter_shape(held) == chapter_shape(extract_series(epubs, MIN_WORDS, whole=k).chapters[:len(held)]) for k in range(len(epubs) + 1)):
         sys.exit(f"annalist series: {source} does not match the first of these epubs, so its read cannot start the series")
     staged = workdir.with_name(f"{workdir.name}.new-{os.getpid()}")
     try:
