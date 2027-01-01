@@ -58,6 +58,7 @@ REPLIES = [
     {"purpose": "resolve", "contains": "Name: Lantern Saint\n", "reply": same("Tide Mother")},
     {"purpose": "resolve", "contains": "Name: Hall of the Lantern Saint\n", "reply": same("Hall of the Tide Mother")},
     {"purpose": "resolve", "contains": "Name: Old Track\n", "reply": same("Salt Road")},
+    {"purpose": "verdict", "reply": {"conclusion": "same"}},
     {"purpose": "resolve", "reply": {"same": False, "canonical_name": "", "reason": "Different."}},
     {"purpose": "reveal", "reply": {"chapter": None, "quote": ""}},
     {"purpose": "identity", "reply": {"answer": None}},

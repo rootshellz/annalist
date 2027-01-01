@@ -186,6 +186,7 @@ REPLIES = [
     {"purpose": "resolve", "contains": "no one else can hold it.\n\nENTRY A\nName: Masked patron",
      "reply": {"same": False, "canonical_name": "", "reason": SEAT_REASON}},
     {"purpose": "resolve", "contains": "descends into as a vessel", "reply": {"same": False, "canonical_name": "", "reason": VESSEL_REASON}},
+    {"purpose": "verdict", "reply": {"conclusion": "same"}},
     {"purpose": "resolve", "reply": {"same": False, "canonical_name": "", "reason": "Different."}},
     {"purpose": "reveal", "contains": "ENTRY B: Wayfinder", "reply": {"chapter": 5, "quote": COMPASS_QUOTE}},
     {"purpose": "reveal", "reply": {"chapter": None, "quote": ""}},

@@ -80,6 +80,7 @@ REPLIES = [
     {"purpose": "resolve", "contains": "Name: Brine\n", "reply": same("God of Brine")},
     {"purpose": "resolve", "contains": "Name: Keeper of Sea and Sky for Mercy", "reply": same("Warden of Sea and Sky for Mercy")},
     {"purpose": "resolve", "contains": "Name: Church of the Veil", "reply": same("Church of Ashlight")},
+    {"purpose": "verdict", "reply": {"conclusion": "same"}},
     {"purpose": "resolve", "reply": {"same": False, "canonical_name": "", "reason": "Different."}},
     {"purpose": "reveal", "contains": "ENTRY A: Keeper of Sea and Sky for Mercy",
      "reply": {"chapter": 1, "quote": "both names of the one old god of the shrine."}},
