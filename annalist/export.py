@@ -13,6 +13,7 @@ from .families import line_family, read_families, read_lines
 from .files import read_json, review_tools, volume_word
 from .llm import cached_reply
 from .names import is_stub, name_key, slug
+from .numbering import chapter_labels
 from .pages import read_pages
 from .profile import page_profiles
 from .render import checkpoint_prompts, closed_arcs, history_prompts, kept_prompts, reader_parts, summary_prompt, WRITTEN, written_prompt
@@ -192,6 +193,18 @@ def series_books(workdir, last):
     return {"books": books} if len(books) > 1 else {}
 
 
+def site_chapters(workdir, title):
+    """Each chapter's title, and its number or name in the book when the book numbers its chapters."""
+    rows = read_json(workdir / "chapters.json", [])
+    books = read_json(workdir / BOOKS_FILE, []) or [{"title": title, "from": 1, "to": len(rows)}]
+    out = {c["index"]: {"title": c["title"]} for c in rows}
+    for b in books:
+        own = [n for n in range(b["from"], b["to"] + 1) if n in out]
+        for n, label in zip(own, chapter_labels([out[n]["title"] for n in own], b["title"])):
+            out[n].update(label)
+    return out
+
+
 def build(workdir, theme):
     book = {**read_json(workdir / "book.json", {}), **theme}
     title = book.get("title") or workdir.name
@@ -204,8 +217,8 @@ def build(workdir, theme):
     spoken = spoken_appearances(facts + relations, lambda name, n: (c := registry.resolve(name)) and absorbed.page_for_name(c, name, n))
     appeared = stated_appearances([(fact_page[f["id"]], f, "entity") for f in facts]
                                   + [(page, r, end) for r, ends in zip(relations, rel_ends) for end, page in ends.items()], named_characters(kb.entities))
-    titles = {c["index"]: c["title"] for c in read_json(workdir / "chapters.json", [])}
-    chapters = [{"n": s["chapter"], "title": titles.get(s["chapter"], str(s["chapter"])),
+    named = site_chapters(workdir, title)
+    chapters = [{"n": s["chapter"], **named.get(s["chapter"], {"title": str(s["chapter"])}),
                  "synopsis": str(s["extraction"].get("synopsis") or "").strip()} for s in states]
     last = max((c["n"] for c in chapters), default=0)
     by_entity = {}

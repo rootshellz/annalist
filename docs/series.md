@@ -9,7 +9,7 @@ annalist series runs/saga book1.epub book2.epub --yes
 
 Chapter numbers run on from book to book: when the first book has 28 chapters, the second starts at chapter 29. Every stage works on those numbers, so an entry, an alias, or an open question from one book is known in the next, and the slider hides what it has not reached, across books. Each book keeps the volumes it has when it is built alone, and `books.json` in the run holds each book's title and chapter range.
 
-The site numbers chapters within their book, as in "Book 2, ch 5", also where a summary or an answer names a chapter. It shows a book's title only once the slider reaches that book. The menu beside the slider chooses what the slider covers:
+The site numbers chapters within their book, as in "Book 2, ch 5", also where a summary or an answer names a chapter. A book that prints its own chapter numbers is shown with [those](site.md#chapter-numbers). It shows a book's title only once the slider reaches that book. The menu beside the slider chooses what the slider covers:
 
 - **Full series** runs over every chapter of every book.
 - **One book** keeps the slider inside that book and takes the books before it as read, so choosing a book you have not reached moves you to its first chapter and shows everything before it.
