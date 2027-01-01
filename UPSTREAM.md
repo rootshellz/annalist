@@ -25,6 +25,8 @@ These five pull requests can be merged in any order.
 
 `shared-names` stands alone too. It keeps two people apart when all they share is a first name. It conflicts only with `save-race` (PR 6), in `coverage.json` of the `verify-read-pipeline` skill: take either side, then run `check.py --resync`.
 
+`graph-start` stands alone. It lets the graph open at a chapter where no two characters have a known tie yet, which was an error. It conflicts with `series-labels` and the branches built on it, in `annalist/site/app.js`: use their `chNo(S.n, 'chapter')` in its new lines.
+
 The rest, in the order to offer them. Each branch holds the ones it is built on, so its pull request shows only its own commits once those are merged upstream.
 
 | Order | Branch | What it does | Offer it when |
