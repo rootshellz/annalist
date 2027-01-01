@@ -14,15 +14,14 @@ Last checked against GitHub: 2027-01-01. Upstream's maintainer had not answered 
 | [PR 2](https://github.com/gravewhisper/annalist/pull/2) | `volume-word` | Lets `book.json` choose the word readers see for a volume | open since 2026-12-30, no answer |
 | [PR 4](https://github.com/gravewhisper/annalist/pull/4) | `chapter-titles` | Titles chapters from the table of contents, never with a file's code | open since 2026-12-30; an outside review by `cschanhniem` is fixed and answered, waiting for them or the maintainer |
 | [PR 5](https://github.com/gravewhisper/annalist/pull/5) | `phone-header` | Fits the header on a phone | open since 2026-12-30, no answer |
+| [PR 6](https://github.com/gravewhisper/annalist/pull/6) | `save-race` | Lets two threads save the same file at once, which could stop a build | open since 2027-01-01. After a squash merge, `check.py --resync` of the `verify-read-pipeline` skill must run again |
 | [Issue 3](https://github.com/gravewhisper/annalist/issues/3) | | Asks whether upstream wants series support | open since 2026-12-30, no answer |
 
-These four pull requests can be merged in any order.
+These five pull requests can be merged in any order.
 
 ## Ready, not offered yet
 
-`save-race` stands alone and can be offered at any time. It lets two threads save the same file at once, which could stop a build. It conflicts with none of the others.
-
-The rest, in the order to offer them. Each branch holds the ones it is built on, so its pull request shows only its own commits once those are merged upstream.
+In the order to offer them. Each branch holds the ones it is built on, so its pull request shows only its own commits once those are merged upstream.
 
 | Order | Branch | What it does | Offer it when |
 |---|---|---|---|
