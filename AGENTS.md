@@ -6,6 +6,8 @@ Annalist turns an epub novel into a spoiler-safe wiki: an LLM reads the book cha
 
 This repository is a fork. Read `FORK.md` before creating a branch, pushing, or opening a pull request: `origin` is the fork, `upstream` is the original and is fetch-only. `UPSTREAM.md` tracks what is offered upstream and what to offer next: keep it up to date. Run commands with `uv run`, and never commit `uv.lock`.
 
+This repository is public on GitHub. Before any commit, push, pull request, issue or comment, check the diff, the commit messages and the text for anything that should not be public: personal details, local paths and machine names, and titles, names, quotes or plot details from real books. Use the made-up books in `tests/data/` as examples, and keep the tone professional. If `AGENTS.local.md` exists in the main checkout, read it first: `cat "$(git rev-parse --path-format=absolute --git-common-dir)/../AGENTS.local.md"`. It is git-ignored and absent from worktrees; never commit or quote it.
+
 ## Commands
 
 ```sh

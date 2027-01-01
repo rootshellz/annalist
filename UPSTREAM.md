@@ -1,21 +1,21 @@
 # What is offered upstream
 
-Upstream ([gravewhisper/annalist](https://github.com/gravewhisper/annalist)) moves more slowly than this fork. This file tracks every change made here that is meant for upstream, until upstream has merged or declined it. It belongs to the fork only: keep it out of upstream pull requests.
+This file tracks the changes made in this fork that are meant for upstream ([gravewhisper/annalist](https://github.com/gravewhisper/annalist)), until each is merged or declined there. It belongs to the fork only: keep it out of upstream pull requests.
 
-Update it in the same pull request as the change, or as soon as upstream answers. The fork never waits for upstream: a change is merged here when it is ready.
+Update it in the same pull request as the change, or when its state upstream changes. A change is merged here when it is ready.
 
-Last checked against GitHub: 2027-01-01. Upstream's maintainer had not answered anything yet.
+Last checked against GitHub: 2027-01-01.
 
-## Waiting for upstream
+## Open upstream
 
 | Upstream | Branch | What it does | State |
 |---|---|---|---|
-| [PR 1](https://github.com/gravewhisper/annalist/pull/1) | `duplicate-volume-names` | Keeps every volume when several share a name | open since 2026-12-30, no answer |
-| [PR 2](https://github.com/gravewhisper/annalist/pull/2) | `volume-word` | Lets `book.json` choose the word readers see for a volume | open since 2026-12-30, no answer |
-| [PR 4](https://github.com/gravewhisper/annalist/pull/4) | `chapter-titles` | Titles chapters from the table of contents, never with a file's code | open since 2026-12-30; an outside review by `cschanhniem` is fixed and answered, waiting for them or the maintainer |
-| [PR 5](https://github.com/gravewhisper/annalist/pull/5) | `phone-header` | Fits the header on a phone | open since 2026-12-30, no answer |
+| [PR 1](https://github.com/gravewhisper/annalist/pull/1) | `duplicate-volume-names` | Keeps every volume when several share a name | open since 2026-12-30 |
+| [PR 2](https://github.com/gravewhisper/annalist/pull/2) | `volume-word` | Lets `book.json` choose the word readers see for a volume | open since 2026-12-30 |
+| [PR 4](https://github.com/gravewhisper/annalist/pull/4) | `chapter-titles` | Titles chapters from the table of contents, never with a file's code | open since 2026-12-30; review comments addressed |
+| [PR 5](https://github.com/gravewhisper/annalist/pull/5) | `phone-header` | Fits the header on a phone | open since 2026-12-30 |
 | [PR 6](https://github.com/gravewhisper/annalist/pull/6) | `save-race` | Lets two threads save the same file at once, which could stop a build | open since 2027-01-01. After a squash merge, `check.py --resync` of the `verify-read-pipeline` skill must run again |
-| [Issue 3](https://github.com/gravewhisper/annalist/issues/3) | | Asks whether upstream wants series support | open since 2026-12-30, no answer |
+| [Issue 3](https://github.com/gravewhisper/annalist/issues/3) | | Asks whether upstream wants series support | open since 2026-12-30 |
 
 These five pull requests can be merged in any order.
 
@@ -33,7 +33,7 @@ The rest, in the order to offer them. Each branch holds the ones it is built on,
 | 4 | `chapter-numbers` | Shows the chapter numbers the book prints | `series-labels` is merged |
 | 5 | `series-modes` | Switches the site between the full series and one book | `series-labels` is merged |
 
-If upstream does not want series support, `chapter-numbers` is still worth offering. It would have to be moved off `series-labels` first.
+`chapter-numbers` is also useful without series support. To offer it alone, move it off `series-labels` first.
 
 ## Conflicts to expect
 
@@ -49,9 +49,9 @@ Nothing small is waiting. Larger plans are not listed here until they are built.
 
 ## Done
 
-Nothing has been merged or declined upstream yet.
+Nothing yet.
 
-## When upstream answers
+## When something changes upstream
 
 Check all of it:
 
