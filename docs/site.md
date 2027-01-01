@@ -4,7 +4,7 @@ The slider in the site header sets the chapter you are on. The site has a home p
 
 ## Chapter numbers
 
-The site shows the chapter numbers the book prints, read from its chapter titles: "4. The Weir", "IX", "Chapter Two". A chapter without one goes by its title, such as "Prologue", or by its place, such as "the chapter after ch 12", when the title is long, is a file's code, or is past the slider. A title that repeats says where it stands: "Interlude after ch 12". Summaries and answers that name a chapter use the same numbers. In a [series](series.md), chapters are numbered within their book and a menu can limit the slider to one book.
+The site shows the chapter numbers the book prints, read from its chapter titles: "4. The Weir", "IX", "Chapter Two". A chapter without one goes by its title, such as "Prologue", or by its place, such as "the chapter after ch 12", when the title is long, is a file's code, or is past the slider. A title that repeats says where it stands: "Interlude after ch 12". Summaries and answers that name a chapter use the same numbers. In a [series](series.md), chapters are numbered within their book and a menu can limit the slider to one book, or show a book without the ones before it.
 
 When the titles have no numbers, or the numbers start again in each part, the site counts the chapters from 1 instead. The address (`n`), the file names under `site/text/`, the Markdown wiki, and `review.md` always use that count.
 

@@ -34,6 +34,7 @@ The rest, in the order to offer them. Each branch holds the ones it is built on,
 | 3 | `series-labels` | Shows "Book 2, ch 5" on the site | `series-build` and PR 5 are merged |
 | 4 | `chapter-numbers` | Shows the chapter numbers the book prints | `series-labels` is merged |
 | 5 | `series-modes` | Switches the site between the full series and one book | `series-labels` is merged |
+| 6 | `series-alone` | Shows a later book without the books before it, from a run of its own | `series-modes` is merged |
 
 `chapter-numbers` is also useful without series support. To offer it alone, move it off `series-labels` first.
 
@@ -43,7 +44,7 @@ All are already solved in the fork's `master`. Take the solution from there.
 
 - `duplicate-volume-names` (PR 1) with `story-only`, in `annalist/build.py`. `series-build` holds both, solved.
 - `volume-word` (PR 2) with `series-labels` and the branches built on it, in `annalist/site/app.js`.
-- `chapter-numbers` with `series-modes`, in `annalist/site/app.js`, `docs/series.md` and `docs/site.md`. Whichever is offered second needs the other merged in.
+- `chapter-numbers` with `series-modes` and `series-alone`, in `annalist/site/app.js`, `docs/series.md` and `docs/site.md`. Whichever is offered second needs the other merged in.
 
 ## Not built yet
 
