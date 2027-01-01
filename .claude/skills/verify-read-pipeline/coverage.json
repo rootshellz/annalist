@@ -1,5 +1,5 @@
 {
-  "sync_commit": "e5c0d0b",
+  "sync_commit": "c5657cd",
   "covers": [
     {
       "file": "annalist/read.py",
@@ -64,7 +64,7 @@
     {
       "file": "annalist/state.py",
       "function": "Knowledge.upsert_entity",
-      "fingerprint": "c8734dd0d867e017",
+      "fingerprint": "b9fb34f1b1ff1e79",
       "model": "assumption: reads the entity dicts in out, never writes them"
     },
     {
