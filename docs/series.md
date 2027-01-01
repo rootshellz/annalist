@@ -15,6 +15,7 @@ The site numbers chapters within their book, as in "Book 2, ch 5", also where a 
 - **Start from a book you have built** with `--from runs/book1`. It copies that run's read and its reply cache to the new folder, and leaves the run as it is. A dry run with `--from` makes the copy too, so it can price the build.
 - **`--title`** names the series. Later, change `title` in `book.json`.
 - **`complete`** in `book.json` means that the whole series is finished. A series never sets it by itself, since the end of one book is not the end of the story.
+- **Pages around the story**, such as a copyright page or a sample of the next book, are left out of every book, as in a single build. A book that was already read with them keeps them, so it is not read again.
 - **`last_chapter`** cannot be used in a series.
 
 The power types and the extra character fields are chosen from the first book read. A later book adds types at its volume ends, as a long single book does, but not character fields. Add those to `extra_fields` by hand.
