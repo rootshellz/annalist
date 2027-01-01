@@ -130,6 +130,12 @@ def near_spelling(x, y):
     return edits(x, y) <= limit
 
 
+def namesakes(a, b, shared):
+    """Whether two names have only the shared part in common, such as a first name."""
+    rest = [name_tokens(n) - name_tokens(shared) for n in (a, b)]
+    return all(rest) and not any(near_spelling(x, y) for x in rest[0] for y in rest[1])
+
+
 @cache
 def compiled_names(names):
     forms = (r"[\s-]+".join(map(re.escape, re.split(r"[\s-]+", n.strip()))) for n in sorted(names, key=len, reverse=True))

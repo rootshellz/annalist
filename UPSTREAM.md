@@ -23,6 +23,8 @@ These five pull requests can be merged in any order.
 
 `merge-verdicts` stands alone and can be offered at any time. It keeps two pages apart when the model says they are the same but its reason says they differ. It conflicts with none of the others.
 
+`shared-names` stands alone too. It keeps two people apart when all they share is a first name. It conflicts only with `save-race` (PR 6), in `coverage.json` of the `verify-read-pipeline` skill: take either side, then run `check.py --resync`.
+
 The rest, in the order to offer them. Each branch holds the ones it is built on, so its pull request shows only its own commits once those are merged upstream.
 
 | Order | Branch | What it does | Offer it when |
