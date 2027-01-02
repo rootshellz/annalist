@@ -45,7 +45,7 @@ def main():
     p.add_argument("--dry-run", action="store_true", help="print chapter word counts and the plan with estimated cost and time, then stop")
     p.add_argument("--volumes", help='chapter ranges of the volumes, such as "1-213,214-482" or "Dawn=1-213,Exile=214-482"')
     p.add_argument("--jobs", type=int, default=6)
-    p.add_argument("--budget", type=float, help="stop before the next stage once this build has spent this many dollars, counting the earlier invocations it resumes")
+    p.add_argument("--budget", type=float, help="stop before a call whose estimated price would take this build past this many dollars, counting the earlier invocations it resumes")
     p.add_argument("--strict", type=int, nargs="?", const=0, metavar="N",
                    help="exit 4 when more than N (default 0) main characters have an empty status or power field in the review")
     p.add_argument("--backend", help="backend name written to book.json: claude-cli, anthropic, openai, or fake")

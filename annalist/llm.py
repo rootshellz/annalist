@@ -4,6 +4,7 @@ import re
 import threading
 import time
 from collections import Counter
+from contextlib import contextmanager
 from pathlib import Path
 
 from .backends import Fatal, Request, Transient, load_settings, open_backend, prompt_sha1
@@ -33,7 +34,7 @@ class LLMUnavailable(Exception):
     pass
 
 
-class BudgetSpent(Exception):
+class BudgetSpent(LLMUnavailable):
     pass
 
 
@@ -75,6 +76,38 @@ class Budget:
         with self.lock:
             self.held -= reserved
             self.spent += reserved if cost is None else cost
+
+
+class BuildBudget(Budget):
+    """The cap of a whole build. Every call any stage makes passes it, and once it refuses one it refuses the rest, so the stages stop together.
+    A call whose model has no price holds nothing, so only the calls already under way can pass the cap."""
+
+    def __init__(self, cap, spent, price):
+        super().__init__(cap, None)
+        self.spent, self.price, self.refusal = spent, price, None
+
+    def admit(self, purpose, prompt):
+        estimate = self.price(purpose, prompt)
+        with self.lock:
+            if self.refusal is None and (self.spent >= self.cap or self.spent + self.held + (estimate or 0.0) > self.cap + 1e-9):
+                self.refusal = f"spent ${self.spent:,.2f} of the ${self.cap:,.2f} budget; the next {purpose} call would pass it"
+            if self.refusal:
+                raise BudgetSpent(self.refusal)
+            self.held += estimate or 0.0
+        return estimate or 0.0
+
+
+STANDING = [UNLIMITED]
+
+
+@contextmanager
+def standing(gate):
+    """Make `gate` the one that calls without a gate of their own pass."""
+    STANDING.append(gate)
+    try:
+        yield gate
+    finally:
+        STANDING.pop()
 
 
 def parse_json_object(text):
@@ -145,6 +178,7 @@ Reply again with one JSON object that follows every rule above and fixes this.
 
 def llm(workdir, purpose, prompt, chapter=None, check=None, rejected=None, settings=None, prefix="", gate=UNLIMITED):
     tally("fresh")
+    gate = STANDING[-1] if gate is UNLIMITED else gate
     settings = settings or load_settings(workdir)
     model = settings.model_for(purpose)
     effort = settings.effort_for(purpose)
