@@ -678,7 +678,9 @@ def reveal_chapter(workdir, kb, by_entity, attached, a, b, info, window=1000):
     n = reply.get("chapter")
     if n is not None and not (variant and variant["chapter"] < n):
         return {"chapter": n, "quote": str(reply.get("quote") or ""), "basis": "quote"}
-    return variant or {"chapter": None, "quote": "", "basis": "unverified"}
+    if variant or not pa:
+        return variant or {"chapter": variant_chapter(kb, attached, a, b), "quote": "", "basis": "variant"}
+    return {"chapter": None, "quote": "", "basis": "unverified"}
 
 
 def late_joins(kb):

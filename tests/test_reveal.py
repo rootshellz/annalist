@@ -59,6 +59,20 @@ class RevealedMergeTest(unittest.TestCase):
         pair, data = self.build({"chapter": 4, "quote": STITCHED}, revised={"chapter": 4, "quote": STITCHED})
         self.assertEqual(pair["revealed"], {"chapter": 4, "quote": "", "basis": "variant"})
 
+    def test_a_merge_whose_names_differ_only_by_one_inside_the_other_is_linked_once_both_are_read(self):
+        script = build_script()
+        extract = next(r for r in script["replies"] if r.get("purpose") == "extract" and r.get("chapter") == 3)
+        extract["reply"] = copy.deepcopy(extract["reply"])
+        extract["reply"]["entities"].append({"name": "Kestrels", "type": "concept", "aliases": [], "summary": "Boats built like the Kestrel."})
+        script["replies"].insert(0, {"purpose": "resolve", "contains": "Name: Kestrels",
+                                     "reply": {"same": True, "canonical_name": "Kestrel", "reason": "The same boat."}})
+        book = MiniBuild(script)
+        self.addCleanup(book.close)
+        book.build()
+        pair = next(d for d in book.json("merges.json")["pairs"] if {d["a"], d["b"]} == {"Kestrel", "Kestrels"})
+        self.assertTrue(all(r.startswith("same-name-across-types") for r in pair["rules"]), pair["rules"])
+        self.assertEqual(pair["revealed"], {"chapter": 3, "quote": "", "basis": "variant"})
+
 
 if __name__ == "__main__":
     unittest.main()
