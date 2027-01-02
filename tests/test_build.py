@@ -65,6 +65,10 @@ LATER_REPLIES = {
 }
 
 
+PRICED_BOOK = {"backend": {"name": "fake", "script": "script.json", "prices": {"fake": {"input": 2.0, "output": 10.0}}}}
+PROSE = ("summary", "personality", "appearance", "history")
+
+
 TOMAS_DIES = {"died": True, "chapter": 3, "circumstances": "Tomas was found at the foot of the abbey stair.",
               "quotes": ["They found Tomas himself at the bottom, three hundred steps down, where the stair turned on the last "
                          "landing above the beach. He had been dead for some time."]}
@@ -456,6 +460,68 @@ class ResumeTest(unittest.TestCase):
             again = book.build("--budget", "1")
             self.assertEqual(ran(again.stdout), ["review"])
             self.assertIn("$0.00 spent since this build started", again.stdout)
+        finally:
+            book.close()
+
+    def test_a_stage_stops_before_the_call_that_would_pass_the_budget_and_a_resume_pays_only_for_the_rest(self):
+        book = MiniBuild(build_script(), PRICED_BOOK)
+        try:
+            whole = book.build()
+            self.assertIn("review", ran(whole.stdout))
+            costs = [c["total_cost_usd"] for c in book.calls()]
+            paid = len(costs)
+            before_render = sum(c["total_cost_usd"] for c in book.calls() if c["purpose"] not in PROSE)
+            prose = [c["total_cost_usd"] for c in book.calls() if c["purpose"] in PROSE]
+            self.assertGreater(len(prose), 4)
+        finally:
+            book.close()
+        cap = before_render + sum(prose) / 2
+        book = MiniBuild(build_script(), PRICED_BOOK)
+        try:
+            capped = book.build("--budget", f"{cap:.6f}", "--jobs", "4", check=False)
+            self.assertEqual(capped.returncode, 3, capped.stderr)
+            self.assertEqual(ran(capped.stdout)[-1], "render")
+            self.assertIn("call would pass it", capped.stderr)
+            self.assertGreater(sum(c["total_cost_usd"] for c in book.calls()), before_render)
+            self.assertLessEqual(sum(c["total_cost_usd"] for c in book.calls()), cap)
+            book.build("--budget", "1000")
+            self.assertEqual(len(book.calls()), paid)
+        finally:
+            book.close()
+
+    def test_a_read_stopped_by_the_budget_keeps_its_chapters_and_resumes(self):
+        book = MiniBuild(build_script(), PRICED_BOOK)
+        try:
+            book.build("--to", "3")
+            cap = sum(c["total_cost_usd"] for c in book.calls() if c["purpose"] in ("book", "extract", "support", "reread", "timelines"))
+        finally:
+            book.close()
+        book = MiniBuild(build_script(), PRICED_BOOK)
+        try:
+            capped = book.build("--budget", f"{cap:.6f}", check=False)
+            self.assertEqual(capped.returncode, 3, capped.stderr)
+            self.assertEqual(ran(capped.stdout)[-1], "read")
+            self.assertIn("budget", capped.stderr)
+            self.assertLessEqual(sum(c["total_cost_usd"] for c in book.calls()), cap)
+            kept = {p.name: p.read_bytes() for p in (book.workdir / "state").glob("*.json")}
+            self.assertGreater(len(kept), 0)
+            book.build("--budget", "1000")
+            self.assertEqual({name: (book.workdir / "state" / name).read_bytes() for name in kept}, kept)
+        finally:
+            book.close()
+
+    def test_a_build_at_its_budget_still_runs_the_stages_that_call_no_model(self):
+        book = MiniBuild(build_script())
+        try:
+            book.build()
+            stamps = book.json("build.json")
+            started = book.calls()[0]["ts"]
+            stages = {k: v for k, v in stamps["stages"].items() if k not in ("export", "review")}
+            (book.workdir / "build.json").write_text(json.dumps({**stamps, "stages": stages, "started": started}), encoding="utf-8")
+            with open(book.workdir / "calls.jsonl", "a", encoding="utf-8") as f:
+                f.write(json.dumps({"purpose": "summary", "ts": book.calls()[-1]["ts"], "total_cost_usd": 1.5}) + "\n")
+            finished = book.build("--budget", "1")
+            self.assertEqual(ran(finished.stdout), ["export", "review"])
         finally:
             book.close()
 

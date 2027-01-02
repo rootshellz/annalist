@@ -43,7 +43,7 @@ python3 -m http.server -d runs/book/site 8000
 
 Open http://localhost:8000. Without `pip install`, run `python3 -m annalist` from the repository root instead.
 
-Useful flags: `--to 50` reads only the first 50 chapters (a later build reads just the new ones), `--budget 10` stops before the next stage once $10 is spent, and `--jobs N` sets parallel LLM calls (default 6).
+Useful flags: `--to 50` reads only the first 50 chapters (a later build reads just the new ones), `--budget 10` stops before a call whose estimated price would take the build past $10 (the same command with a higher budget resumes), and `--jobs N` sets parallel LLM calls (default 6).
 
 ## Cost and time
 
