@@ -15,13 +15,13 @@ from .backends import parse_settings
 from .book import load_book
 from .boundaries import detect_volumes, volume_ids
 from .epub import BOOKS_FILE, cmd_extract, extract_book, extract_for, extract_series
-from .estimate import estimate
+from .estimate import estimate, prompt_pricer
 from .export import ALONE, cmd_export
 from .families import cmd_families
 from .files import read_json, run_lock, volume_word, write_json
 from .ladders import cmd_ladders, generate_ladder, ladder_needed
 from .leads import cmd_leads
-from .llm import ASKED, BudgetSpent, LLMError, LLMUnavailable, spent_since
+from .llm import ASKED, BudgetSpent, BuildBudget, LLMError, LLMUnavailable, spent_since, standing, UNLIMITED
 from .names import slug
 from .profile import cmd_profile
 from .proofread import cmd_proofread
@@ -508,22 +508,30 @@ def stop(stage, message):
     sys.exit(2)
 
 
-def run_stage(run, stage):
+def stop_at_budget(message):
+    print(f"annalist build: {message}", file=sys.stderr)
+    print("annalist build: rerun the same command with a higher --budget to resume; finished work is kept", file=sys.stderr)
+    sys.exit(3)
+
+
+def run_stage(run, stage, gate=UNLIMITED):
     rerun = stage.name in stamps(run)
     before = ASKED.copy()
     inputs = None if stage.done else inputs_digest(run, stage)
     try:
-        stage.run(run)
+        with standing(gate):
+            stage.run(run)
+    except BudgetSpent as exc:
+        stop_at_budget(exc)
     except LLMError as exc:
         if stage.name == "book":
             stop(stage, f"book.json failed validation after every retry ({exc}); nothing was read")
         stop(stage, str(exc))
     except LLMUnavailable as exc:
         stop(stage, str(exc))
-    except BudgetSpent as exc:
-        print(f"annalist build: {exc}", file=sys.stderr)
-        sys.exit(3)
     except SystemExit as exc:
+        if getattr(gate, "refusal", None):
+            stop_at_budget(gate.refusal)
         if exc.code not in (0, None):
             stop(stage, str(exc.code) if not isinstance(exc.code, int) else f"exit status {exc.code}")
     asked = ASKED - before
@@ -560,11 +568,11 @@ def run_build(run, args):
         if not stale(state):
             continue
         spent = spent_since(run.workdir, started)
-        if args.budget is not None and spent >= args.budget:
+        if args.budget is not None and stage.purposes and spent >= args.budget:
             print(f"annalist build: spent {money(spent)} of the {money(args.budget)} budget; stopping before {stage.name}", file=sys.stderr)
             sys.exit(3)
         print(f"== {stage.name}", flush=True)
-        run_stage(run, stage)
+        run_stage(run, stage, UNLIMITED if args.budget is None else BuildBudget(args.budget, spent, prompt_pricer(run.workdir, run.settings())))
     write_json(run.workdir / STAMPS, {k: v for k, v in read_json(run.workdir / STAMPS, {}).items() if k != "started"})
     print(f"annalist build: done, {money(spent_since(run.workdir, started))} spent since this build started; "
           f"site {run.workdir / 'site'}, review {run.workdir / 'review.md'}")

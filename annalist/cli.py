@@ -41,7 +41,7 @@ def build_options(p):
     p.add_argument("--whole-epub", action="store_true", help="read every page of the epub, also those left out as no part of the story: "
                                                               "the publisher's and author's pages, and a sample of another book")
     p.add_argument("--jobs", type=int, default=6)
-    p.add_argument("--budget", type=float, help="stop before the next stage once this build has spent this many dollars, counting the earlier invocations it resumes")
+    p.add_argument("--budget", type=float, help="stop before a call whose estimated price would take this build past this many dollars, counting the earlier invocations it resumes")
     p.add_argument("--strict", type=int, nargs="?", const=0, metavar="N",
                    help="exit 4 when more than N (default 0) main characters have an empty status or power field in the review")
     p.add_argument("--backend", help="backend name written to book.json: claude-cli, anthropic, openai, or fake")
