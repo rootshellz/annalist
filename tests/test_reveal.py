@@ -64,8 +64,9 @@ class RevealedMergeTest(unittest.TestCase):
         extract = next(r for r in script["replies"] if r.get("purpose") == "extract" and r.get("chapter") == 3)
         extract["reply"] = copy.deepcopy(extract["reply"])
         extract["reply"]["entities"].append({"name": "Kestrels", "type": "concept", "aliases": [], "summary": "Boats built like the Kestrel."})
-        script["replies"].insert(0, {"purpose": "resolve", "contains": "Name: Kestrels",
-                                     "reply": {"same": True, "canonical_name": "Kestrel", "reason": "The same boat."}})
+        script["replies"][:0] = [
+            {"purpose": "resolve", "contains": "Name: Kestrels", "reply": {"same": True, "canonical_name": "Kestrel", "reason": "The same boat."}},
+            {"purpose": "verdict", "reply": {"conclusion": "same"}}]
         book = MiniBuild(script)
         self.addCleanup(book.close)
         book.build()
